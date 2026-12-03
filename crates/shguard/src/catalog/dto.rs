@@ -23,12 +23,20 @@ pub(super) struct ConfigDto {
     #[serde(default)]
     pub(super) ask_outcome: AskOutcome,
     pub(super) decision_log: Option<String>,
+    pub(super) sandbox: Option<SandboxDto>,
     #[serde(default)]
     pub(super) row: Vec<RowDto>,
     #[serde(default)]
     pub(super) rule: Vec<RuleDto>,
     #[serde(default)]
     pub(super) hint: Vec<HintDto>,
+}
+
+/// The `[sandbox]` table: its presence turns the relaxed mode on.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SandboxDto {
+    pub(super) strict_heads: Vec<String>,
 }
 
 /// What an Ask becomes when the hook answers.

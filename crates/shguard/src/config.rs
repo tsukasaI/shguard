@@ -36,9 +36,14 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use shguard_kernel::decision::Decision;
+use shguard_kernel::relaxed::StrictHeads;
+
 pub use crate::catalog::AskOutcome;
-use crate::catalog::load::{load_files, load_files_split, parse_sources};
-use crate::catalog::{Checked, Failed, LoadWarning, Loaded, Origin, Source, parse_config};
+use crate::catalog::load::{NEVER_RELAXED_HEADS, load_files, load_files_split, parse_sources};
+use crate::catalog::{
+    Checked, Failed, LoadError, LoadWarning, Loaded, Origin, Source, parse_config,
+};
 
 /// What the hook runs with.
 #[derive(Debug)]
@@ -60,6 +65,9 @@ pub struct Settings {
     /// What the loader found that does not stop the load. `shguard check`
     /// prints them; the hook never does.
     pub warnings: Vec<LoadWarning>,
+    /// The strict heads of the `[sandbox]` mode; `None` when the config has no
+    /// `[sandbox]` table, so the mode is off.
+    pub sandbox: Option<StrictHeads>,
 }
 
 /// Where the config file is.
@@ -113,11 +121,15 @@ pub fn settings(embedded: &[Source<'_>], config: Option<(&str, &str)>) -> Result
     let mut ask_outcome = AskOutcome::default();
     let mut decision_log = None;
     let mut adds_rows = false;
+    let mut sandbox_heads = None;
+    let mut config_name = "";
     if let Some((name, text)) = config {
+        config_name = name;
         match parse_config(name, text) {
             Ok((head, f)) => {
                 ask_outcome = head.ask_outcome;
                 decision_log = head.decision_log;
+                sandbox_heads = head.sandbox;
                 adds_rows = f.has_rows();
                 files.push((name.to_owned(), Origin::User, f));
             }
@@ -138,6 +150,21 @@ pub fn settings(embedded: &[Source<'_>], config: Option<(&str, &str)>) -> Result
     } else {
         None
     };
+    let sandbox = match sandbox_heads {
+        None => None,
+        Some(configured) => match strict_heads(configured, &loaded) {
+            Some(heads) => Some(heads),
+            None => {
+                return Err(Failed {
+                    errors: vec![LoadError::BadSandboxHead {
+                        file: config_name.to_owned(),
+                        head: "(derived from the rules)".to_owned(),
+                    }],
+                    warnings,
+                });
+            }
+        },
+    };
     Ok(Settings {
         ask_outcome,
         decision_log,
@@ -145,7 +172,34 @@ pub fn settings(embedded: &[Source<'_>], config: Option<(&str, &str)>) -> Result
         embedded_only,
         without_code_rows,
         warnings,
+        sandbox,
     })
+}
+
+/// The canonical head of a command name: the bytes after the last `/`, ASCII
+/// lowercased.
+fn canonical_head(word: &[u8]) -> Vec<u8> {
+    let base = word.rsplit(|b| *b == b'/').next().unwrap_or_default();
+    base.to_ascii_lowercase()
+}
+
+/// The strict heads of the relaxed mode: the configured ones, the heads that
+/// are never relaxed, and the first word of every Block rule key. `None` only
+/// if the kernel rejects a head, which the canonical form rules out.
+fn strict_heads(configured: Vec<Vec<u8>>, loaded: &Loaded) -> Option<StrictHeads> {
+    let mut heads = configured;
+    heads.extend(NEVER_RELAXED_HEADS.iter().map(|h| h.to_vec()));
+    for rule in &loaded.rules {
+        if rule.decision() == Decision::Block
+            && let Some(first) = rule.key().first()
+        {
+            heads.push(canonical_head(first));
+        }
+    }
+    heads.retain(|h| !h.is_empty());
+    heads.sort();
+    heads.dedup();
+    StrictHeads::new(heads)
 }
 
 #[cfg(test)]

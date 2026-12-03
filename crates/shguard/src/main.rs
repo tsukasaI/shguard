@@ -371,6 +371,18 @@ fn check_config(location: Location, warnings: Warnings, err: &mut impl Write) ->
             for w in &s.warnings {
                 drop(writeln!(err, "warning: {w}"));
             }
+            if let Some(strict) = &s.sandbox {
+                let heads: Vec<String> = strict
+                    .heads()
+                    .iter()
+                    .map(|h| String::from_utf8_lossy(h).into_owned())
+                    .collect();
+                drop(writeln!(
+                    err,
+                    "sandbox mode on; strict heads in effect: {}",
+                    heads.join(" ")
+                ));
+            }
             if warnings.fails(s.warnings.len()) {
                 ExitCode::FAILURE
             } else {

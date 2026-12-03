@@ -20,6 +20,9 @@ pub enum DecisionClass {
     /// a head that runs other code or has option syntax the grammar cannot
     /// express (a row that loads with a warning).
     AllowUserCodeRow,
+    /// An Allow that the `[sandbox]` mode gives to a command no catalog row
+    /// covers.
+    AllowRelaxed,
     /// A rule hit (an Ask or a Block).
     RuleHit,
     /// A command the catalog does not cover, by the kernel's kind.
@@ -42,6 +45,7 @@ impl DecisionClass {
             Self::Allow => "allow",
             Self::AllowUserRow => "allow_user_row",
             Self::AllowUserCodeRow => "allow_user_code_row",
+            Self::AllowRelaxed => "allow_relaxed",
             Self::RuleHit => "rule_hit",
             Self::Unknown(kind) => unknown(kind),
             Self::ParseRefusal(kind) => parse_refusal(kind),
@@ -165,6 +169,7 @@ fixed_classes!(
         Allow,
         AllowUserRow,
         AllowUserCodeRow,
+        AllowRelaxed,
         RuleHit,
         EmptyCommand,
         MalformedInput,
@@ -323,6 +328,7 @@ mod tests {
                 DecisionClass::Allow
                 | DecisionClass::AllowUserRow
                 | DecisionClass::AllowUserCodeRow
+                | DecisionClass::AllowRelaxed
                 | DecisionClass::RuleHit
                 | DecisionClass::EmptyCommand
                 | DecisionClass::MalformedInput
