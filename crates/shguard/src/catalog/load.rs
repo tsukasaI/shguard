@@ -166,6 +166,7 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
 pub(crate) const NEVER_RELAXED_HEADS: &[&[u8]] = &[
     b"eval", b"source", b".", b"exec", b"command", b"builtin", b"bash", b"sh", b"zsh", b"dash",
     b"ksh", b"fish", b"csh", b"tcsh", b"su", b"find", b"gfind", b"pushd", b"popd", b"chdir",
+    b"ssh", b"docker", b"kubectl", b"socat", b"tmux", b"screen",
 ];
 
 /// Interpreters whose binaries carry a version suffix (`ruby3.1`, `python-3.10`).

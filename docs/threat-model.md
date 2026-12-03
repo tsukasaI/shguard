@@ -41,9 +41,11 @@ that is not strict, is Allow. The assumption **P4** is that the harness
 sandbox is enabled and the call does not opt out (`dangerouslyDisableSandbox`
 makes the hook decide as without the table). Anything the sandboxed process
 can reach is accepted without a prompt. A listed corpus of 600 default-Ask
-commands flips to Allow under a three-head config, among them `ssh host ls`,
+commands flips to Allow under a three-head config, among them
 `sed -i d /etc/passwd` and `curl x | python3`: they rely on the sandbox, not
-on the catalog.
+on the catalog. Heads that reach a host, a daemon or an existing session
+outside the sandbox (`ssh`, `docker`, `kubectl`, `socat`, `tmux`, `screen`)
+are never relaxed.
 
 ## Out of scope
 
