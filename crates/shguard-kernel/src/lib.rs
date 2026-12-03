@@ -10,5 +10,6 @@ pub mod catalog;
 pub mod classify;
 pub mod decide;
 pub mod decision;
+pub mod relaxed;
 pub mod rule;
 pub mod verdict;

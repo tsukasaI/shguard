@@ -1630,10 +1630,10 @@ fn word_at(at: Addr, w: usize) -> Addr {
 
 /// What the scan has found: the first Block reason, the first Ask-level
 /// reason, and whether a working-directory change was seen.
-struct Scan {
-    block: Option<Reason>,
-    ask: Option<Reason>,
-    cwd: bool,
+pub(crate) struct Scan {
+    pub(crate) block: Option<Reason>,
+    pub(crate) ask: Option<Reason>,
+    pub(crate) cwd: bool,
 }
 
 /// `st` is the scan state just before position `(i, k, c)`.
@@ -1655,7 +1655,7 @@ fn scan_at(st: Scan, cat: Catalog, rules: Seq<Rule>, sc: Script, i: Int, k: Int,
     || exists<r> 0 <= r && r < rules@.len() && rules@[r].outcome == Outcome::Ask
         && sel_hit(cat.rows@, rules@[r], s.words@, piped))))]
 #[cfg_attr(creusot, ensures(result.cwd == sel_cwd(cat.rows@, s.words@)))]
-fn scan_simple(
+pub(crate) fn scan_simple(
     cat: &Catalog,
     rules: &[Rule],
     s: &Simple,
