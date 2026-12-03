@@ -7,6 +7,9 @@
 //! ask_outcome = "deny"   # or "ask"; default "deny"
 //! decision_log = "/abs/path/decisions.jsonl"   # optional; off by default
 //!
+//! [sandbox]  # optional; turns the relaxed mode on (needs the harness sandbox)
+//! strict_heads = ["git", "gh"]   # non-empty bare names, never relaxed
+//!
 //! [[row]]    # exactly the catalog row schema; `source` is required
 //! [[rule]]   # exactly the catalog rule schema; outcome "block" or "ask"
 //! [[hint]]   # key and text: added to the reason of an Unknown command

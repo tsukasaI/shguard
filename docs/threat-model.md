@@ -34,6 +34,17 @@ The claim holds under three assumptions. Outside them, Allow says nothing.
   (git hooks, `.git/config`, `.cargo/config.toml`, `build.rs`, proc macros,
   test binaries) are trusted to the extent the user trusts the repository.
 
+## The relaxed mode
+
+With a `[sandbox]` config table, a command that no row covers or heads, and
+that is not strict, is Allow. The assumption **P4** is that the harness
+sandbox is enabled and the call does not opt out (`dangerouslyDisableSandbox`
+makes the hook decide as without the table). Anything the sandboxed process
+can reach is accepted without a prompt. A listed corpus of 600 default-Ask
+commands flips to Allow under a three-head config, among them `ssh host ls`,
+`sed -i d /etc/passwd` and `curl x | python3`: they rely on the sandbox, not
+on the catalog.
+
 ## Out of scope
 
 - Commands run by anything other than the Bash tool, and other tools of the

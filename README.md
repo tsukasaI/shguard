@@ -15,7 +15,21 @@ hit, and no position in it runs code. That holds under three assumptions:
 - **P3.** The environment is not hostile: `PATH`, exported shell functions
   (`BASH_FUNC_*`), and the repository's own hooks, config and build scripts.
 
-Anything shguard cannot fully read, or does not know, is Ask. Allow is not a
+With a `[sandbox]` table in the config, a command no catalog row covers is
+also Allow (logged as `allow_relaxed`) unless it has an opaque word or a
+strict head: a name in `strict_heads`, a built-in never-relaxed head, or the
+first word of a Block rule. This adds **P4**: the harness sandbox is enabled
+and the call does not set `dangerouslyDisableSandbox`; a call that does is
+decided without the relaxation. Block is unchanged. `shguard check` prints the
+strict heads in effect.
+
+```toml
+[sandbox]
+strict_heads = ["git", "gh", "go"]
+```
+
+Anything shguard cannot fully read, or does not know, is Ask (outside the
+relaxed mode above). Allow is not a
 claim that a command is safe: it is a claim about what shguard read and
 checked. [docs/threat-model.md](docs/threat-model.md) lists what lies outside
 the promise.
