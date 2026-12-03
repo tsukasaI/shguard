@@ -375,7 +375,7 @@ fn check_config(location: Location, warnings: Warnings, err: &mut impl Write) ->
                 let heads: Vec<String> = strict
                     .heads()
                     .iter()
-                    .map(|h| String::from_utf8_lossy(h).into_owned())
+                    .map(|h| h.escape_ascii().to_string())
                     .collect();
                 drop(writeln!(
                     err,

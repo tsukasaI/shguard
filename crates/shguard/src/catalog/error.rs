@@ -269,9 +269,11 @@ pub enum LoadError {
         /// Name of the config file, as passed to the loader.
         file: String,
     },
-    /// A `[sandbox] strict_heads` entry is empty, has a `/`, or starts with
-    /// `-` or `+`.
-    #[error("{file:?}: `[sandbox] strict_heads` entry {head:?} must be a bare command name")]
+    /// A `[sandbox] strict_heads` entry is empty, starts with `-`, or has a
+    /// byte outside `a-z`, `0-9`, `.`, `_` and `-` (after lowercasing).
+    #[error(
+        "{file:?}: `[sandbox] strict_heads` entry {head:?} must be a bare command name of the bytes a-z, 0-9, `.`, `_` and `-`"
+    )]
     BadSandboxHead {
         /// Name of the config file, as passed to the loader.
         file: String,

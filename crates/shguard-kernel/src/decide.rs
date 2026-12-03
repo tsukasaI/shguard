@@ -1515,7 +1515,7 @@ fn has_dotdot(b: &[u8]) -> bool {
 /// `b` has a byte that is not ASCII.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == has_nonascii_l(b@)))]
-fn has_nonascii(b: &[u8]) -> bool {
+pub(crate) fn has_nonascii(b: &[u8]) -> bool {
     let mut i: usize = 0;
     #[cfg_attr(creusot, variant(b@.len() - i@))]
     #[cfg_attr(creusot, invariant(i@ <= b@.len()))]

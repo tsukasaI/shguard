@@ -92,6 +92,19 @@ const SAME: &[(&str, &str)] = &[
     ("git reset --hard", "ask"),
     ("ls -z", "ask"),
     ("rg x ~", "ask"),
+    ("gofmt -l x", "ask"),
+    ("find x -delete", "ask"),
+    ("pnpm dlx gh pr list", "ask"),
+    ("export GIT_SSH_COMMAND='rm -rf /'; git fetch", "ask"),
+    ("git status && pnpm test", "ask"),
+    ("baſh -c x", "ask"),
+    ("ſsh host", "ask"),
+    ("env =rm -rf .git", "ask"),
+    ("nice =git push --force", "ask"),
+    ("noglob cd /x && git status", "ask"),
+    ("mksh -c 'rm -rf /'", "ask"),
+    ("podman ps", "ask"),
+    ("env -S 'a.b=c rm -rf ~'", "ask"),
     ("ssh host ls", "ask"),
     ("docker ps", "ask"),
     ("kubectl get pods", "ask"),
@@ -184,6 +197,12 @@ fn the_sandbox_table_is_checked() {
         "[sandbox]\nstrict_heads = [\"-git\"]\n",
         "[sandbox]\nstrict_heads = [\"+git\"]\n",
         "[sandbox]\nstrict_heads = [\"git\", \"\"]\n",
+        "[sandbox]\nstrict_heads = [\"go get\"]\n",
+        "[sandbox]\nstrict_heads = [\" go\"]\n",
+        "[sandbox]\nstrict_heads = [\"go \"]\n",
+        "[sandbox]\nstrict_heads = [\"gh:*\"]\n",
+        "[sandbox]\nstrict_heads = [\"a\\nb\"]\n",
+        "[sandbox]\nstrict_heads = [\"caf\u{e9}\"]\n",
     ] {
         assert!(
             matches!(
@@ -235,6 +254,16 @@ fn a_user_block_rule_head_becomes_strict() {
     assert_eq!(word(&s, "pnpm deploy", None), "ask");
     assert_eq!(word(&s, "pnpm install", None), "allow");
     assert_eq!(word(&s, "deploy x", None), "deny");
+}
+
+#[test]
+fn a_user_row_head_is_known_whatever_its_case() {
+    let cfg = "ask_outcome = \"ask\"\n[sandbox]\nstrict_heads = [\"go\"]\n\
+               [[row]]\nkey = [\"Deploy\"]\nsource = \"https://example.com\"\n\
+               order = \"permute\"\ndashdash = \"ends\"\nrest = \"path\"\n";
+    let s = load(cfg);
+    assert_eq!(word(&s, "Deploy --unlisted x", None), "ask");
+    assert_eq!(word(&s, "deploy --unlisted x", None), "ask");
 }
 
 fn rank(w: &str) -> u8 {

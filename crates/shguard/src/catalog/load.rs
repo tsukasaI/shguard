@@ -157,16 +157,22 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
 ///   (`eval`, `source`, `exec`, `bash -c`, `su`): the program is a word that
 ///   names no head.
 /// - `find` and `gfind`: `-delete` and `-exec` show no `rm` word.
-/// - `pushd`, `popd` and `chdir` change the working directory without a row,
-///   which would defeat `SensitiveAfterCd` and `PathAfterCd` for the commands
-///   after them.
+/// - `cd`, `pushd`, `popd` and `chdir` change the working directory, which
+///   would defeat `SensitiveAfterCd` and `PathAfterCd` for the commands after
+///   them.
+/// - `ssh`, `docker`, `podman`, `kubectl`, `socat`, `tmux` and `screen` reach
+///   a host, a daemon or an existing session outside the sandbox.
+/// - More shells (`mksh`, `ash`, `yash`, `nu`, `elvish`, `xonsh`, `pwsh`) and
+///   `env`, which runs its operand or a `-S` string.
 ///
-/// Every entry is ASCII lowercase and, except the working-directory builtins,
-/// an [`INEXPRESSIBLE_HEADS`] entry (a unit test checks both).
+/// Every entry is ASCII lowercase and, except `cd` and the other
+/// working-directory builtins, an [`INEXPRESSIBLE_HEADS`] entry (a unit test
+/// checks both).
 pub(crate) const NEVER_RELAXED_HEADS: &[&[u8]] = &[
     b"eval", b"source", b".", b"exec", b"command", b"builtin", b"bash", b"sh", b"zsh", b"dash",
-    b"ksh", b"fish", b"csh", b"tcsh", b"su", b"find", b"gfind", b"pushd", b"popd", b"chdir",
-    b"ssh", b"docker", b"kubectl", b"socat", b"tmux", b"screen",
+    b"ksh", b"fish", b"csh", b"tcsh", b"su", b"find", b"gfind", b"cd", b"pushd", b"popd", b"chdir",
+    b"ssh", b"docker", b"podman", b"kubectl", b"socat", b"tmux", b"screen", b"mksh", b"ash",
+    b"yash", b"nu", b"elvish", b"xonsh", b"pwsh", b"env",
 ];
 
 /// Interpreters whose binaries carry a version suffix (`ruby3.1`, `python-3.10`).
@@ -580,13 +586,15 @@ fn sandbox_heads(name: &str, dto: SandboxDto) -> Result<Vec<Vec<u8>>, LoadError>
     }
     let mut heads = Vec::new();
     for head in dto.strict_heads {
-        if head.is_empty() || head.contains('/') || head.starts_with(['-', '+']) {
+        let lower = head.to_ascii_lowercase().into_bytes();
+        let plain = |b: &u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(b);
+        if lower.is_empty() || lower.starts_with(b"-") || !lower.iter().all(plain) {
             return Err(LoadError::BadSandboxHead {
                 file: name.to_owned(),
                 head: head.escape_default().to_string(),
             });
         }
-        heads.push(head.to_ascii_lowercase().into_bytes());
+        heads.push(lower);
     }
     Ok(heads)
 }
@@ -1401,7 +1409,7 @@ mod tests {
 
     #[test]
     fn never_relaxed_heads_are_lowercase_inexpressible_heads_or_cwd_builtins() {
-        let cwd_builtins: &[&[u8]] = &[b"pushd", b"popd", b"chdir"];
+        let cwd_builtins: &[&[u8]] = &[b"cd", b"pushd", b"popd", b"chdir"];
         for h in NEVER_RELAXED_HEADS {
             assert!(h.is_ascii() && h.to_ascii_lowercase() == *h);
             assert!(
