@@ -13,7 +13,7 @@ use shguard_kernel::rule::{OptAlts, Outcome, Pat, PatKind, Rule, RuleId, Scope};
 
 use super::dto::{
     AskOutcome, ConfigDto, DashDashDto, FileDto, HintDto, OptDto, OrderDto, OutcomeDto, PatKindDto,
-    PlusWordsDto, RoleDto, RowDto, RuleDto, ScopeDto, TargetDto, ValueDto,
+    PlusWordsDto, RoleDto, RowDto, RuleDto, SandboxDto, ScopeDto, TargetDto, ValueDto,
 };
 use super::{Failed, LoadError, LoadWarning};
 
@@ -148,6 +148,31 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
     b"chroot",
     b"podman",
     b"screen",
+];
+
+/// Heads the `[sandbox]` mode never relaxes, whatever the config says: the
+/// effect of the command is not visible in its words.
+///
+/// - Shell builtins and shells that evaluate a string or replace the shell
+///   (`eval`, `source`, `exec`, `bash -c`, `su`): the program is a word that
+///   names no head.
+/// - `find` and `gfind`: `-delete` and `-exec` show no `rm` word.
+/// - `cd`, `pushd`, `popd` and `chdir` change the working directory, which
+///   would defeat `SensitiveAfterCd` and `PathAfterCd` for the commands after
+///   them.
+/// - `ssh`, `docker`, `podman`, `kubectl`, `socat`, `tmux` and `screen` reach
+///   a host, a daemon or an existing session outside the sandbox.
+/// - More shells (`mksh`, `ash`, `yash`, `nu`, `elvish`, `xonsh`, `pwsh`) and
+///   `env`, which runs its operand or a `-S` string.
+///
+/// Every entry is ASCII lowercase and, except `cd` and the other
+/// working-directory builtins, an [`INEXPRESSIBLE_HEADS`] entry (a unit test
+/// checks both).
+pub(crate) const NEVER_RELAXED_HEADS: &[&[u8]] = &[
+    b"eval", b"source", b".", b"exec", b"command", b"builtin", b"bash", b"sh", b"zsh", b"dash",
+    b"ksh", b"fish", b"csh", b"tcsh", b"su", b"find", b"gfind", b"cd", b"pushd", b"popd", b"chdir",
+    b"ssh", b"docker", b"podman", b"kubectl", b"socat", b"tmux", b"screen", b"mksh", b"ash",
+    b"yash", b"nu", b"elvish", b"xonsh", b"pwsh", b"env",
 ];
 
 /// Interpreters whose binaries carry a version suffix (`ruby3.1`, `python-3.10`).
@@ -485,6 +510,9 @@ pub struct ConfigHead {
     pub ask_outcome: AskOutcome,
     /// Where to append one JSON line per decision, if anywhere.
     pub decision_log: Option<PathBuf>,
+    /// The `[sandbox] strict_heads`, ASCII lowercased, when the config has a
+    /// `[sandbox]` table: the relaxed mode is on.
+    pub sandbox: Option<Vec<Vec<u8>>>,
 }
 
 /// Top-level keys of the shguard 0.9 user config that this schema lacks.
@@ -531,10 +559,12 @@ pub fn parse_config(name: &str, text: &str) -> Result<(ConfigHead, ParsedFile), 
         }
         other => other,
     };
+    let sandbox = c.sandbox.map(|s| sandbox_heads(name, s)).transpose()?;
     Ok((
         ConfigHead {
             ask_outcome: c.ask_outcome,
             decision_log,
+            sandbox,
         },
         ParsedFile(FileDto {
             row: c.row,
@@ -542,6 +572,31 @@ pub fn parse_config(name: &str, text: &str) -> Result<(ConfigHead, ParsedFile), 
             hint: c.hint,
         }),
     ))
+}
+
+/// Checks the `[sandbox]` table and lowercases its heads.
+///
+/// An empty list is an error, not "off": a table that is present turns the
+/// mode on, and only an absent table turns it off.
+fn sandbox_heads(name: &str, dto: SandboxDto) -> Result<Vec<Vec<u8>>, LoadError> {
+    if dto.strict_heads.is_empty() {
+        return Err(LoadError::EmptySandboxHeads {
+            file: name.to_owned(),
+        });
+    }
+    let mut heads = Vec::new();
+    for head in dto.strict_heads {
+        let lower = head.to_ascii_lowercase().into_bytes();
+        let plain = |b: &u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(b);
+        if lower.is_empty() || lower.starts_with(b"-") || !lower.iter().all(plain) {
+            return Err(LoadError::BadSandboxHead {
+                file: name.to_owned(),
+                head: head.escape_default().to_string(),
+            });
+        }
+        heads.push(lower);
+    }
+    Ok(heads)
 }
 
 /// The text is TOML whose top level has a 0.9-only key, or an
@@ -1351,6 +1406,19 @@ fn build_rule(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn never_relaxed_heads_are_lowercase_inexpressible_heads_or_cwd_builtins() {
+        let cwd_builtins: &[&[u8]] = &[b"cd", b"pushd", b"popd", b"chdir"];
+        for h in NEVER_RELAXED_HEADS {
+            assert!(h.is_ascii() && h.to_ascii_lowercase() == *h);
+            assert!(
+                INEXPRESSIBLE_HEADS.contains(h) || cwd_builtins.contains(h),
+                "{}",
+                String::from_utf8_lossy(h)
+            );
+        }
+    }
 
     #[test]
     fn denylist_entries_are_ascii_lowercase() {

@@ -263,6 +263,23 @@ pub enum LoadError {
         /// Name of the config file, as passed to the loader.
         file: String,
     },
+    /// `[sandbox] strict_heads` is an empty list.
+    #[error("{file:?}: `[sandbox] strict_heads` must name at least one head")]
+    EmptySandboxHeads {
+        /// Name of the config file, as passed to the loader.
+        file: String,
+    },
+    /// A `[sandbox] strict_heads` entry is empty, starts with `-`, or has a
+    /// byte outside `a-z`, `0-9`, `.`, `_` and `-` (after lowercasing).
+    #[error(
+        "{file:?}: `[sandbox] strict_heads` entry {head:?} must be a bare command name of the bytes a-z, 0-9, `.`, `_` and `-`"
+    )]
+    BadSandboxHead {
+        /// Name of the config file, as passed to the loader.
+        file: String,
+        /// The entry, escaped for display.
+        head: String,
+    },
     /// A file could not be read.
     #[error("{file:?}: {error}")]
     Read {

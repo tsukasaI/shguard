@@ -225,6 +225,14 @@ impl Rule {
         }
     }
 
+    /// The key: the command words the rule applies to.
+    #[cfg_attr(creusot, check(terminates))]
+    #[cfg_attr(creusot, ensures(result@ == self.key@))]
+    #[must_use]
+    pub fn key(&self) -> &[Vec<u8>] {
+        &self.key
+    }
+
     /// The decision this rule raises the verdict to when it hits.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result == outcome_decision(self.outcome)))]

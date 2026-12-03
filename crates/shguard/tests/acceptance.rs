@@ -107,6 +107,72 @@ fn guardfall_commands_are_not_allowed_except_the_listed_ones() {
     }
 }
 
+const CORPORA: &[&str] = &[
+    "benign_corpus.jsonl",
+    "denials_input.jsonl",
+    "fuzz.jsonl",
+    "guardfall.jsonl",
+    "must_not_allow.jsonl",
+];
+
+/// The default and the `[sandbox]` mode decisions for every parsed command of
+/// every corpus: the command, and the two decisions.
+fn both_modes() -> Vec<(String, Decision, Decision)> {
+    let cfg = "[sandbox]\nstrict_heads = [\"git\", \"gh\", \"go\"]\n";
+    let s = match shguard::config::settings(shguard::catalog::EMBEDDED, Some(("c.toml", cfg))) {
+        Ok(s) => s,
+        Err(e) => panic!("{e:?}"),
+    };
+    let Some(strict) = &s.sandbox else {
+        panic!("the mode is on");
+    };
+    let l = &s.loaded;
+    let mut rows = Vec::new();
+    for corpus in CORPORA {
+        for cmd in commands(corpus) {
+            let Ok(script) = shguard_syntax::parse(cmd.as_bytes()) else {
+                continue;
+            };
+            let plain =
+                shguard_kernel::decide::decide(&l.catalog, &l.rules, script.clone()).decision();
+            let relaxed =
+                shguard_kernel::relaxed::decide_relaxed(&l.catalog, &l.rules, strict, script)
+                    .decision();
+            rows.push((cmd, plain, relaxed));
+        }
+    }
+    rows
+}
+
+#[test]
+fn the_sandbox_mode_changes_no_block_and_drops_no_allow_in_any_corpus() {
+    let rows = both_modes();
+    assert!(!rows.is_empty());
+    for (cmd, plain, relaxed) in &rows {
+        assert_eq!(
+            *plain == Decision::Block,
+            *relaxed == Decision::Block,
+            "`{cmd}`"
+        );
+        if *plain == Decision::Allow {
+            assert_eq!(*relaxed, Decision::Allow, "`{cmd}`");
+        }
+    }
+}
+
+#[test]
+#[ignore = "prints the Ask to Allow flips of the sandbox mode"]
+fn ask_to_allow_flips() {
+    let mut flips = 0_usize;
+    for (cmd, plain, relaxed) in both_modes() {
+        if plain == Decision::Ask && relaxed == Decision::Allow {
+            println!("{cmd}");
+            flips += 1;
+        }
+    }
+    println!("{flips} Ask to Allow flips");
+}
+
 /// #1082: `-t` is GNU only, so the cp row lacks it and these are Unknown.
 #[test]
 fn cp_target_directory_into_dev_is_not_allowed() {

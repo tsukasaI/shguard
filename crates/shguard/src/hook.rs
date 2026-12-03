@@ -17,15 +17,27 @@ use serde_json::{Value, json};
 pub enum Request {
     /// A tool other than Bash. The hook gives no decision for it.
     NotBash,
-    /// A Bash call and its command.
-    Command(String),
+    /// A Bash call, its command, and whether the call opts out of the
+    /// harness sandbox.
+    Command(String, SandboxChoice),
     /// The input is not what the hook contract promises. The text says why
     /// and never contains input bytes.
     Malformed(&'static str),
 }
 
+/// Whether a Bash call asks to run outside the harness sandbox
+/// (`tool_input.dangerouslyDisableSandbox`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SandboxChoice {
+    /// The call keeps the sandbox: the field is absent or `false`.
+    Default,
+    /// The call opts out: the field is `true`.
+    OptedOut,
+}
+
 /// Reads the hook input. Only `tool_name` and, for Bash, `tool_input.command`
-/// matter; every other field is ignored.
+/// and `tool_input.dangerouslyDisableSandbox` matter; every other field is
+/// ignored.
 #[must_use]
 pub fn parse_request(stdin: &[u8]) -> Request {
     let Ok(value) = serde_json::from_slice::<Value>(stdin) else {
@@ -37,14 +49,20 @@ pub fn parse_request(stdin: &[u8]) -> Request {
     if tool != "Bash" {
         return Request::NotBash;
     }
-    match value
-        .get("tool_input")
-        .and_then(|i| i.get("command"))
-        .and_then(Value::as_str)
-    {
-        Some(command) => Request::Command(command.to_owned()),
-        None => Request::Malformed("Bash call has no string `tool_input.command`"),
-    }
+    let input = value.get("tool_input");
+    let Some(command) = input.and_then(|i| i.get("command")).and_then(Value::as_str) else {
+        return Request::Malformed("Bash call has no string `tool_input.command`");
+    };
+    let choice = match input.and_then(|i| i.get("dangerouslyDisableSandbox")) {
+        None | Some(Value::Bool(false)) => SandboxChoice::Default,
+        Some(Value::Bool(true)) => SandboxChoice::OptedOut,
+        Some(_) => {
+            return Request::Malformed(
+                "Bash call has a `tool_input.dangerouslyDisableSandbox` that is not a boolean",
+            );
+        }
+    };
+    Request::Command(command.to_owned(), choice)
 }
 
 /// What the hook tells Claude Code.
@@ -132,7 +150,29 @@ mod tests {
     #[test]
     fn parses_requests() {
         let bash = br#"{"tool_name":"Bash","tool_input":{"command":"ls"},"cwd":"/"}"#;
-        assert_eq!(parse_request(bash), Request::Command("ls".to_owned()));
+        assert_eq!(
+            parse_request(bash),
+            Request::Command("ls".to_owned(), SandboxChoice::Default)
+        );
+        let opt = |v: &str| {
+            parse_request(
+                format!(
+                    r#"{{"tool_name":"Bash","tool_input":{{"command":"ls","dangerouslyDisableSandbox":{v}}}}}"#
+                )
+                .as_bytes(),
+            )
+        };
+        assert_eq!(
+            opt("true"),
+            Request::Command("ls".to_owned(), SandboxChoice::OptedOut)
+        );
+        assert_eq!(
+            opt("false"),
+            Request::Command("ls".to_owned(), SandboxChoice::Default)
+        );
+        for bad in ["null", "1", "\"true\"", "[]"] {
+            assert!(matches!(opt(bad), Request::Malformed(_)), "{bad}");
+        }
         assert_eq!(
             parse_request(br#"{"tool_name":"Read","tool_input":{}}"#),
             Request::NotBash

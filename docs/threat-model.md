@@ -34,6 +34,20 @@ The claim holds under three assumptions. Outside them, Allow says nothing.
   (git hooks, `.git/config`, `.cargo/config.toml`, `build.rs`, proc macros,
   test binaries) are trusted to the extent the user trusts the repository.
 
+## The relaxed mode
+
+With a `[sandbox]` config table, a command that no row covers or heads, and
+that is not strict, is Allow. The assumption **P4** is that the harness
+sandbox is enabled and the call does not opt out (`dangerouslyDisableSandbox`
+makes the hook decide as without the table). Anything the sandboxed process
+can reach is accepted without a prompt. Many commands the acceptance corpora
+list as default-Ask become Allow, among them `sed -i d /etc/passwd` and
+`curl x | python3`: they rely on the sandbox, not on the catalog. The ignored
+test `ask_to_allow_flips` in `crates/shguard/tests/acceptance.rs` prints
+them. Heads that reach a host, a daemon or an existing session
+outside the sandbox (`ssh`, `docker`, `kubectl`, `socat`, `tmux`, `screen`)
+are never relaxed.
+
 ## Out of scope
 
 - Commands run by anything other than the Bash tool, and other tools of the

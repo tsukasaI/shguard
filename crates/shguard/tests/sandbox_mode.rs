@@ -1,0 +1,360 @@
+//! The `[sandbox]` relaxed mode at the hook level: command to decision only.
+//!
+//! Every row of the table is decided twice with `ask_outcome = "ask"`: by the
+//! default settings and by settings with a `[sandbox]` table. With that
+//! outcome the wire word tells the decisions apart: `allow`, `ask` (an Ask
+//! or a command outside the parsed subset) and `deny` (a Block).
+
+use proptest::prelude::{Just, Strategy, prop_oneof};
+use proptest::test_runner::{Config, TestCaseError, TestRunner};
+use serde_json::{Value, json};
+use shguard::catalog::{EMBEDDED, LoadError};
+use shguard::config::{Settings, settings};
+use shguard::hook::render;
+use shguard::respond::answer_classified;
+
+const DEFAULT: &str = "ask_outcome = \"ask\"\n";
+const SANDBOX: &str =
+    "ask_outcome = \"ask\"\n[sandbox]\nstrict_heads = [\"git\", \"gh\", \"go\"]\n";
+
+fn load(text: &str) -> Settings {
+    match settings(EMBEDDED, Some(("c.toml", text))) {
+        Ok(s) => s,
+        Err(e) => panic!("{e:?}"),
+    }
+}
+
+fn input(cmd: &str, opt_out: Option<bool>) -> Vec<u8> {
+    let mut tool_input = json!({ "command": cmd });
+    if let (Some(flag), Some(map)) = (opt_out, tool_input.as_object_mut()) {
+        map.insert("dangerouslyDisableSandbox".to_owned(), Value::Bool(flag));
+    }
+    json!({ "tool_name": "Bash", "tool_input": tool_input })
+        .to_string()
+        .into_bytes()
+}
+
+fn word(s: &Settings, cmd: &str, opt_out: Option<bool>) -> String {
+    let answered = answer_classified(&input(cmd, opt_out), Ok(s));
+    wire_word(&render(answered.response()), cmd)
+}
+
+fn wire_word(v: &Value, cmd: &str) -> String {
+    match v
+        .get("hookSpecificOutput")
+        .and_then(|o| o.get("permissionDecision"))
+        .and_then(Value::as_str)
+    {
+        Some(w) => w.to_owned(),
+        None => panic!("no decision for `{cmd}`"),
+    }
+}
+
+/// Allow only in the relaxed mode.
+const RELAXED_ALLOW: &[&str] = &[
+    "pnpm install",
+    "bun test",
+    "ls && pnpm i",
+    "./scripts/build.sh",
+    "cargo2 build",
+    "echo hi | pnpm run lint",
+];
+
+/// Decided as in the default mode (the table pins what that is).
+const SAME: &[(&str, &str)] = &[
+    ("go test", "ask"),
+    ("ghq get x", "ask"),
+    ("gofmt -l .", "ask"),
+    ("pnpm exec gh pr list", "ask"),
+    ("pnpm rm x", "ask"),
+    ("/usr/bin/git reset --hard", "ask"),
+    ("/usr/bin/GIT push", "ask"),
+    ("/bin/rm -rf .git", "ask"),
+    ("RM -rf .git", "ask"),
+    ("/usr/bin/env rm -rf .git", "ask"),
+    ("env gh pr list", "ask"),
+    ("command gh pr list", "ask"),
+    ("g''h pr list", "allow"),
+    ("\"gh\" pr list", "allow"),
+    ("./gh pr list", "ask"),
+    ("GH pr list", "ask"),
+    ("\\time rm -rf .git", "ask"),
+    ("noglob rm -rf .git", "ask"),
+    ("=rm -rf .git", "ask"),
+    ("\"${X}\" install", "ask"),
+    ("pnpm add \"${P}\"", "ask"),
+    ("xargs rm -rf x", "ask"),
+    ("timeout 5 git push --force", "ask"),
+    ("bash -c 'rm -rf ~'", "ask"),
+    ("find . -delete", "ask"),
+    ("pushd /x && git status", "ask"),
+    ("rm --bogus -rf ~", "ask"),
+    ("git reset --hard", "ask"),
+    ("ls -z", "ask"),
+    ("rg x ~", "ask"),
+    ("gofmt -l x", "ask"),
+    ("find x -delete", "ask"),
+    ("pnpm dlx gh pr list", "ask"),
+    ("export GIT_SSH_COMMAND='rm -rf /'; git fetch", "ask"),
+    ("git status && pnpm test", "ask"),
+    ("baſh -c x", "ask"),
+    ("ſsh host", "ask"),
+    ("env =rm -rf .git", "ask"),
+    ("nice =git push --force", "ask"),
+    ("noglob cd /x && git status", "ask"),
+    ("mksh -c 'rm -rf /'", "ask"),
+    ("podman ps", "ask"),
+    ("env -S 'a.b=c rm -rf ~'", "ask"),
+    ("ssh host ls", "ask"),
+    ("docker ps", "ask"),
+    ("kubectl get pods", "ask"),
+    ("socat - TCP:x:1", "ask"),
+    ("tmux send-keys -t x ls Enter", "ask"),
+    ("screen -ls", "ask"),
+    ("rm -rf -- ~", "deny"),
+    ("echo $(id)", "ask"),
+    ("ls", "allow"),
+    ("git status", "allow"),
+];
+
+#[test]
+fn relaxed_mode_allows_only_what_the_default_asks_and_nothing_strict() {
+    let plain = load(DEFAULT);
+    let relaxed = load(SANDBOX);
+    for cmd in RELAXED_ALLOW {
+        assert_eq!(word(&plain, cmd, None), "ask", "default `{cmd}`");
+        assert_eq!(word(&relaxed, cmd, None), "allow", "sandbox `{cmd}`");
+    }
+    let mut wrong = Vec::new();
+    for (cmd, want) in SAME {
+        let got = (word(&plain, cmd, None), word(&relaxed, cmd, None));
+        if got.0 != *want || got.1 != *want {
+            wrong.push(format!(
+                "`{cmd}`: want {want}, default {}, sandbox {}",
+                got.0, got.1
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn opting_out_of_the_sandbox_turns_the_relaxation_off() {
+    let plain = load(DEFAULT);
+    let relaxed = load(SANDBOX);
+    for cmd in RELAXED_ALLOW {
+        assert_eq!(word(&relaxed, cmd, Some(true)), "ask", "`{cmd}`");
+        assert_eq!(word(&relaxed, cmd, Some(false)), "allow", "`{cmd}`");
+        assert_eq!(word(&plain, cmd, Some(true)), "ask", "`{cmd}`");
+    }
+    assert_eq!(word(&relaxed, "ls", Some(true)), "allow");
+}
+
+#[test]
+fn a_non_boolean_opt_out_is_an_ask() {
+    let relaxed = load(SANDBOX);
+    let bad = json!({
+        "tool_name": "Bash",
+        "tool_input": { "command": "pnpm install", "dangerouslyDisableSandbox": "true" },
+    })
+    .to_string()
+    .into_bytes();
+    let answered = answer_classified(&bad, Ok(&relaxed));
+    assert_eq!(
+        wire_word(&render(answered.response()), "pnpm install"),
+        "ask"
+    );
+}
+
+#[test]
+fn a_relaxed_allow_has_its_own_class() {
+    let relaxed = load(SANDBOX);
+    let class = |cmd: &str| {
+        answer_classified(&input(cmd, None), Ok(&relaxed))
+            .decision
+            .map(|d| d.class.as_str())
+    };
+    assert_eq!(class("pnpm install"), Some("allow_relaxed"));
+    assert_eq!(class("ls"), Some("allow"));
+    assert_eq!(class("ls && pnpm i"), Some("allow_relaxed"));
+    assert_eq!(class("ghq get x"), Some("unknown:no_row"));
+}
+
+fn first_error(text: &str) -> LoadError {
+    match settings(EMBEDDED, Some(("c.toml", text))) {
+        Ok(_) => panic!("`{text}` loads"),
+        Err(mut e) => e.errors.remove(0),
+    }
+}
+
+#[test]
+fn the_sandbox_table_is_checked() {
+    for text in [
+        "[sandbox]\nstrict_heads = []\n",
+        "[sandbox]\nstrict_heads = [\"\"]\n",
+        "[sandbox]\nstrict_heads = [\"/usr/bin/git\"]\n",
+        "[sandbox]\nstrict_heads = [\"git/\"]\n",
+        "[sandbox]\nstrict_heads = [\"-git\"]\n",
+        "[sandbox]\nstrict_heads = [\"+git\"]\n",
+        "[sandbox]\nstrict_heads = [\"git\", \"\"]\n",
+        "[sandbox]\nstrict_heads = [\"go get\"]\n",
+        "[sandbox]\nstrict_heads = [\" go\"]\n",
+        "[sandbox]\nstrict_heads = [\"go \"]\n",
+        "[sandbox]\nstrict_heads = [\"gh:*\"]\n",
+        "[sandbox]\nstrict_heads = [\"a\\nb\"]\n",
+        "[sandbox]\nstrict_heads = [\"caf\u{e9}\"]\n",
+    ] {
+        assert!(
+            matches!(
+                first_error(text),
+                LoadError::EmptySandboxHeads { .. } | LoadError::BadSandboxHead { .. }
+            ),
+            "{text}"
+        );
+    }
+    for text in [
+        "[sandbox]\n",
+        "[sandbox]\nstrict_heads = \"git\"\n",
+        "[sandbox]\nstrict_heads = [\"git\"]\nbogus = 1\n",
+        "[sandbox]\nstrict_heads = [1]\n",
+    ] {
+        assert!(
+            matches!(first_error(text), LoadError::Toml { .. }),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn strict_heads_in_effect_are_the_config_the_never_relaxed_and_the_block_heads() {
+    let s = load("[sandbox]\nstrict_heads = [\"GH\", \"go\"]\n");
+    let Some(strict) = &s.sandbox else {
+        panic!("the mode is on");
+    };
+    let heads: Vec<String> = strict
+        .heads()
+        .iter()
+        .map(|h| String::from_utf8_lossy(h).into_owned())
+        .collect();
+    for h in ["gh", "go", "bash", "find", "pushd", "rm", "cp", "git"] {
+        assert!(heads.iter().any(|x| x == h), "{h} in {heads:?}");
+    }
+    assert!(!heads.iter().any(|x| x == "GH"), "heads are lowercased");
+    assert!(load(DEFAULT).sandbox.is_none());
+}
+
+#[test]
+fn a_user_block_rule_head_becomes_strict() {
+    let cfg = "ask_outcome = \"ask\"\n[sandbox]\nstrict_heads = [\"go\"]\n\
+               [[row]]\nkey = [\"deploy\"]\nsource = \"https://example.com\"\n\
+               order = \"permute\"\ndashdash = \"ends\"\nrest = \"path\"\n\
+               [[rule]]\nid = \"no-deploy\"\nkey = [\"deploy\"]\noutcome = \"block\"\n";
+    let s = load(cfg);
+    // `pnpm deploy`: `deploy` is a Block-rule head, so the line stays Ask.
+    assert_eq!(word(&s, "pnpm deploy", None), "ask");
+    assert_eq!(word(&s, "pnpm install", None), "allow");
+    assert_eq!(word(&s, "deploy x", None), "deny");
+}
+
+#[test]
+fn a_user_row_head_is_known_whatever_its_case() {
+    let cfg = "ask_outcome = \"ask\"\n[sandbox]\nstrict_heads = [\"go\"]\n\
+               [[row]]\nkey = [\"Deploy\"]\nsource = \"https://example.com\"\n\
+               order = \"permute\"\ndashdash = \"ends\"\nrest = \"path\"\n";
+    let s = load(cfg);
+    assert_eq!(word(&s, "Deploy --unlisted x", None), "ask");
+    assert_eq!(word(&s, "deploy --unlisted x", None), "ask");
+}
+
+fn rank(w: &str) -> u8 {
+    match w {
+        "allow" => 0,
+        "ask" => 1,
+        _ => 2,
+    }
+}
+
+fn command() -> impl Strategy<Value = String> {
+    let head = prop_oneof![
+        Just("ls"),
+        Just("cat"),
+        Just("echo"),
+        Just("rm"),
+        Just("git"),
+        Just("gh"),
+        Just("ghq"),
+        Just("go"),
+        Just("pnpm"),
+        Just("bun"),
+        Just("env"),
+        Just("timeout"),
+        Just("find"),
+        Just("cd"),
+        Just("pushd"),
+        Just("/usr/bin/GIT"),
+        Just("./run.sh"),
+        Just("\"$X\""),
+    ];
+    let arg = prop_oneof![
+        Just("-l"),
+        Just("-rf"),
+        Just("-f"),
+        Just("--bogus"),
+        Just("x"),
+        Just("."),
+        Just(".git"),
+        Just("/"),
+        Just("~"),
+        Just("push"),
+        Just("status"),
+        Just("install"),
+        Just("rm"),
+        Just("gh"),
+        Just("\"$Y\""),
+    ];
+    let one = (head, proptest::collection::vec(arg, 0..4))
+        .prop_map(|(h, args)| format!("{h} {}", args.join(" ")));
+    let sep = prop_oneof![Just(" && "), Just(" || "), Just(" | "), Just("; ")];
+    (one.clone(), proptest::collection::vec((sep, one), 0..3)).prop_map(|(first, rest)| {
+        let mut line = first;
+        for (s, c) in rest {
+            line.push_str(s);
+            line.push_str(&c);
+        }
+        line
+    })
+}
+
+/// Lemmas 1, 2 and 4 of the relaxed decision, and "no default Allow is
+/// dropped", at the hook level over generated lines.
+#[test]
+fn relaxing_never_raises_a_decision_and_never_changes_a_block() {
+    let plain = load(DEFAULT);
+    let few = load("ask_outcome = \"ask\"\n[sandbox]\nstrict_heads = [\"git\"]\n");
+    let many = load(
+        "ask_outcome = \"ask\"\n[sandbox]\nstrict_heads = [\"git\", \"gh\", \"go\", \"pnpm\", \"bun\"]\n",
+    );
+    let mut runner = TestRunner::new(Config {
+        cases: 2000,
+        failure_persistence: None,
+        ..Config::default()
+    });
+    let outcome = runner.run(&command(), |cmd| {
+        let d = word(&plain, &cmd, None);
+        let a = word(&few, &cmd, None);
+        let b = word(&many, &cmd, None);
+        if (d == "deny") != (a == "deny") || (d == "deny") != (b == "deny") {
+            return Err(TestCaseError::fail(format!("block changed: {cmd}")));
+        }
+        if rank(&a) > rank(&d) || rank(&b) > rank(&d) {
+            return Err(TestCaseError::fail(format!("raised: {cmd}")));
+        }
+        if rank(&a) > rank(&b) {
+            return Err(TestCaseError::fail(format!("more heads, lower: {cmd}")));
+        }
+        Ok(())
+    });
+    if let Err(e) = outcome {
+        panic!("{e}");
+    }
+}

@@ -19,13 +19,14 @@
 
 use shguard_kernel::ast::{Part, Script};
 use shguard_kernel::decide::{Verdict, decide};
+use shguard_kernel::relaxed::{RelaxedVerdict, decide_relaxed};
 use shguard_kernel::verdict::{Addr, Reason, UnknownKind, simple_at};
 use shguard_syntax::parse;
 
 use crate::catalog::{GuidanceText, Hint, LoadError, Loaded};
 use crate::config::{AskOutcome, Settings};
 use crate::decision_class::DecisionClass;
-use crate::hook::{Request, Response, parse_request};
+use crate::hook::{Request, Response, SandboxChoice, parse_request};
 
 /// The most stdin the hook reads. More is malformed.
 pub const INPUT_CAP: usize = 1024 * 1024;
@@ -42,6 +43,9 @@ enum AllowKind {
     /// `runs_code` for a head that runs other code or has option syntax the
     /// grammar cannot express (a row that loads with a warning).
     UserCodeRow,
+    /// The `[sandbox]` mode: no row covers the command, and nothing in it is
+    /// strict. The harness sandbox is the boundary for it.
+    Relaxed,
 }
 
 impl AllowKind {
@@ -52,6 +56,9 @@ impl AllowKind {
             Self::UserCodeRow => {
                 "covered by the catalog through a user [[row]] that does not set `runs_code` for a head that runs other code or has option syntax the grammar cannot express; shguard cannot check such a command; no rule hit"
             }
+            Self::Relaxed => {
+                "no catalog row for the command head and no strict or Block-rule head in it; allowed by [sandbox] mode; no rule hit"
+            }
         }
     }
 
@@ -60,6 +67,7 @@ impl AllowKind {
             Self::Catalog => DecisionClass::Allow,
             Self::UserRow => DecisionClass::AllowUserRow,
             Self::UserCodeRow => DecisionClass::AllowUserCodeRow,
+            Self::Relaxed => DecisionClass::AllowRelaxed,
         }
     }
 }
@@ -110,7 +118,7 @@ pub fn answer_classified(stdin: &[u8], settings: Result<&Settings, &[LoadError]>
         parse_request(stdin)
     };
     let command = match &request {
-        Request::Command(c) => Some(c.clone()),
+        Request::Command(c, _) => Some(c.clone()),
         Request::NotBash | Request::Malformed(_) => None,
     };
     Answered {
@@ -122,7 +130,7 @@ pub fn answer_classified(stdin: &[u8], settings: Result<&Settings, &[LoadError]>
 fn decide_request(request: Request, settings: Result<&Settings, &[LoadError]>) -> Option<Decided> {
     match (request, settings) {
         (Request::NotBash, Ok(_) | Err(_)) => None,
-        (Request::Malformed(_) | Request::Command(_), Err(errs)) => Some(Decided {
+        (Request::Malformed(_) | Request::Command(..), Err(errs)) => Some(Decided {
             response: Response::Deny(load_reason(errs)),
             class: DecisionClass::LoadError,
         }),
@@ -130,7 +138,7 @@ fn decide_request(request: Request, settings: Result<&Settings, &[LoadError]>) -
             Judged::Ask(why.to_owned(), DecisionClass::MalformedInput),
             s,
         )),
-        (Request::Command(command), Ok(s)) => Some(settle(judge(&command, s), s)),
+        (Request::Command(command, choice), Ok(s)) => Some(settle(judge(&command, choice, s), s)),
     }
 }
 
@@ -171,7 +179,7 @@ fn load_reason(errs: &[LoadError]) -> String {
     }
 }
 
-fn judge(command: &str, settings: &Settings) -> Judged {
+fn judge(command: &str, choice: SandboxChoice, settings: &Settings) -> Judged {
     if command.trim().is_empty() {
         return Judged::Ask(
             "the command is empty".to_owned(),
@@ -197,12 +205,28 @@ fn judge(command: &str, settings: &Settings) -> Judged {
         .without_code_rows
         .as_ref()
         .map(|w| (w, script.clone()));
-    match decide(&loaded.catalog, &loaded.rules, script) {
-        Verdict::Allow(_) => Judged::Allow(allow_kind(for_embedded, for_without_code)),
-        Verdict::Ask(script, reason) => {
+    let relaxed = match (&settings.sandbox, choice) {
+        (Some(strict), SandboxChoice::Default) => Some(strict),
+        (Some(_) | None, SandboxChoice::OptedOut) | (None, SandboxChoice::Default) => None,
+    };
+    let Some(strict) = relaxed else {
+        return match decide(&loaded.catalog, &loaded.rules, script) {
+            Verdict::Allow(_) => Judged::Allow(allow_kind(for_embedded, for_without_code)),
+            Verdict::Ask(script, reason) => {
+                Judged::Ask(reason_text(&reason, &script, loaded), reason_class(&reason))
+            }
+            Verdict::Block(script, reason) => {
+                Judged::Deny(reason_text(&reason, &script, loaded), reason_class(&reason))
+            }
+        };
+    };
+    match decide_relaxed(&loaded.catalog, &loaded.rules, strict, script) {
+        RelaxedVerdict::Allow(_) => Judged::Allow(allow_kind(for_embedded, for_without_code)),
+        RelaxedVerdict::Relaxed(_) => Judged::Allow(AllowKind::Relaxed),
+        RelaxedVerdict::Ask(script, reason) => {
             Judged::Ask(reason_text(&reason, &script, loaded), reason_class(&reason))
         }
-        Verdict::Block(script, reason) => {
+        RelaxedVerdict::Block(script, reason) => {
             Judged::Deny(reason_text(&reason, &script, loaded), reason_class(&reason))
         }
     }

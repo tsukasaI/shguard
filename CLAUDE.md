@@ -13,6 +13,19 @@ present. It holds under three assumptions:
 - P2: each catalog row's grammar matches the real tool's argv parsing.
 - P3: the environment is not hostile (PATH, `BASH_FUNC_*`, repo-local hooks).
 
+A config with a `[sandbox]` table adds a second kind of Allow, the relaxed
+Allow (class `allow_relaxed`): a command no row covers and no row key heads,
+whose words carry no opaque part, no strict head (configured `strict_heads`,
+the built-in never-relaxed heads, the first word of every Block rule key) and
+no `=` name. It holds under one more assumption:
+
+- P4: the harness sandbox is enabled and the call does not opt out. The hook
+  reads `dangerouslyDisableSandbox: true` as an opt-out and then decides with
+  the plain engine. A line runs unsandboxed only when every command in it is
+  strict, and whatever a sandboxed process can reach is acceptable unprompted.
+
+Block is never relaxed, and a row-covered command keeps its decision.
+
 Allow is NOT "safe". Never write docs, messages or tests that say it is.
 Unknown input is Ask; the old engine's Allow-by-default is gone (legacy code is
 at tag `legacy-v0.9.5`).
