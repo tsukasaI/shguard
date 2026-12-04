@@ -4,7 +4,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     # Pinned to the release the proofs were built against; flake.lock freezes
-    # the solver versions (#1005).
+    # the solver versions and every gate re-proves from source (#1005).
     creusot.url = "github:creusot-rs/creusot/v0.14.0";
   };
 

@@ -13,12 +13,12 @@ pre-commit:
       run: cargo clippy --workspace --all-targets -- -D warnings
 
 # Each pre-push job starts with `: {all_files}`, a no-op that makes the files
-# template non-empty. Without it lefthook skips the job with "no matching push
-# files" on `--no-track` worktree branches (#1010). `glob` keeps the expansion
-# to one path; it is matched against repo-relative paths BEFORE `root` strips
-# its prefix, so a job with `root` must glob the full path. `files:` overrides
-# and a hook-level `files:` do NOT help; a `# {all_files}` comment does not
-# count; {files}/{push_files} are the empty push list itself.
+# template non-empty. Without it lefthook 2.1.15 skips the job with "no
+# matching push files" on `--no-track` worktree branches (#1010). `glob` keeps
+# the expansion to one path; it is matched against repo-relative paths BEFORE
+# `root` strips its prefix, so a job with `root` must glob the full path.
+# `files:` overrides and a hook-level `files:` do NOT help; a `# {all_files}`
+# comment does not count; {files}/{push_files} are the empty push list itself.
 #
 # prepush-sandbox (dotfiles): git push runs these outside Claude Code's
 # sandbox, so jobs that build or run the repo's code (build scripts, proc

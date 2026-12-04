@@ -60,6 +60,7 @@ jobs:
       # The official kani-github-action installs Rust through an unpinned
       # dtolnay/rust-toolchain@stable, so Kani is installed here by pinned
       # version instead.
+      # Installs the toolchain rust-toolchain.toml names (#1013).
       - name: Install toolchain
         run: rustup toolchain install --no-self-update
       - name: Install Kani
