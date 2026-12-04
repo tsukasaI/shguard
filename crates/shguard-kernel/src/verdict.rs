@@ -1,7 +1,4 @@
 //! Addresses into a script and the reasons a verdict carries.
-//!
-//! The sealed `Witness` lives in [`crate::classify`]; [`covered_at`] shows
-//! how a consumer uses its invariant. `Verdict` lives in [`crate::decide`].
 
 #[cfg(creusot)]
 use crate::ast::Pipeline;
@@ -50,12 +47,9 @@ pub enum UnknownKind {
     /// An operand beyond what the grammar allows.
     ExtraOperand,
     /// For a grammar without `permute`, a word after the first operand that
-    /// the real tool might still read as an option: a literal of two or
-    /// more bytes starting with `-`, or a non-literal whose known prefix is
-    /// empty or starts with `-`.
+    /// the real tool might still read as an option.
     OptionAfterOperand,
-    /// For a grammar with [`PlusWords::Reject`], a word in option position
-    /// (or after the first operand without `permute`) whose known bytes
+    /// For a grammar with [`PlusWords::Reject`], a word whose known bytes
     /// start with `+`, such as vim's `+cmd`.
     ///
     /// [`PlusWords::Reject`]: crate::catalog::PlusWords::Reject
@@ -66,12 +60,11 @@ pub enum UnknownKind {
     RunsCode,
     /// The matching row with the longest key is a parent row (one whose
     /// key another row extends) and the command has an operand there:
-    /// likely a subcommand the catalog does not list (`git push` with only
-    /// `["git"]` and `["git", "status"]`).
+    /// likely a subcommand the catalog does not list.
     UnknownSubcommand,
     /// A path word that is neither literal nor `~` followed by literal
     /// bytes, so it cannot be compared with rule targets. Also an inline
-    /// option value the kernel cannot read (`inline_bad`).
+    /// option value the kernel cannot read.
     PathOpaque,
     /// A literal path word, or an inline option value (`-t/x`, `--dir=/x`),
     /// with a `..` segment.
@@ -99,7 +92,6 @@ pub enum Reason {
     Rule(RuleId, Addr),
 }
 
-/// The pipeline that `a.item` and `a.link` select, whatever `a.cmd` is.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn pipeline_at_l(s: Script, a: Addr) -> Pipeline {
@@ -112,7 +104,6 @@ pub fn pipeline_at_l(s: Script, a: Addr) -> Pipeline {
     }
 }
 
-/// `a` names a command of `s`, and its word index (if any) is in range.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn valid_addr(s: Script, a: Addr) -> bool {
@@ -127,7 +118,6 @@ pub fn valid_addr(s: Script, a: Addr) -> bool {
     }
 }
 
-/// The simple command at `a`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 #[requires(valid_addr(s, a))]
@@ -200,7 +190,6 @@ mod tests {
         Pipeline::new(cmds).expect("non-empty")
     }
 
-    /// `a | b && c ; d || e`
     fn script() -> Script {
         let first = AndOr::new(
             pipeline(vec![cmd("a", &[]), cmd("b", &["x"])]),

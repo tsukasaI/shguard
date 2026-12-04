@@ -1,13 +1,8 @@
 //! (c) Nested recursion.
 //!
-//! Attempts that Creusot 0.14 rejects at translation time (see README):
-//! - `enum T { Leaf(u8), Node(Vec<T>) }`: "Illegal recursive type ...
-//!   Recursive occurrence of tree::T under parameter 0 of type
-//!   `std::vec::Vec`".
-//! - Two types `T { Leaf, Node(Forest) }` / `Forest { Nil, Cons(Box<T>,
-//!   Box<Forest>) }`: the types are accepted, but every function over them
-//!   is mutually recursive (`ok`/`ok_forest`), which is rejected with
-//!   "Mutually recursive functions: when calling `tree::ok_forest`...".
+//! Creusot 0.14 rejects `enum T { Leaf(u8), Node(Vec<T>) }` (illegal
+//! recursive type) and the two-type `T`/`Forest` encoding (every function
+//! over it is mutually recursive); see `spikes/README.md` (c).
 //!
 //! What works: one self-recursive type whose children form a cons spine
 //! under `Box` (transparent in the logic), so `ok` and `size` are
@@ -17,20 +12,15 @@ use creusot_std::prelude::*;
 
 pub enum ConsTree {
     Leaf(u8),
-    /// A node: `Node(first_child, rest)`, where `rest` is itself a node
-    /// holding the remaining siblings (or `Nil`).
     Node(Box<ConsTree>, Box<ConsTree>),
-    /// The empty node / end of a sibling spine.
     Nil,
 }
 
-/// Leaf predicate standing in for "this part is covered".
 #[logic(open)]
 pub fn leaf_ok(v: u8) -> bool {
     pearlite! { v@ < 10 }
 }
 
-/// Every leaf satisfies `leaf_ok`.
 #[logic(open)]
 pub fn ok(t: ConsTree) -> bool {
     match t {
@@ -40,7 +30,6 @@ pub fn ok(t: ConsTree) -> bool {
     }
 }
 
-/// Termination measure for the executable walker.
 #[logic(open)]
 #[ensures(result >= 1)]
 pub fn size(t: ConsTree) -> Int {
@@ -51,7 +40,6 @@ pub fn size(t: ConsTree) -> Int {
     }
 }
 
-/// Number of children of a node (length of its sibling spine).
 #[logic(open)]
 #[ensures(result >= 0)]
 pub fn len(t: ConsTree) -> Int {
@@ -61,7 +49,6 @@ pub fn len(t: ConsTree) -> Int {
     }
 }
 
-/// The `i`-th child of a node.
 #[logic(open)]
 #[requires(0 <= i && i < len(t))]
 pub fn child(t: ConsTree, i: Int) -> ConsTree {
@@ -77,7 +64,6 @@ pub fn child(t: ConsTree, i: Int) -> ConsTree {
     }
 }
 
-/// Structural induction on the spine: an ok node has only ok children.
 #[logic]
 #[requires(ok(t))]
 #[requires(0 <= i && i < len(t))]
@@ -95,8 +81,7 @@ pub fn lemma_child_ok(t: ConsTree, i: Int) {
 
 /// A well-formed sibling spine: `Node(_, Node(_, .. Nil))`. The encoding
 /// can represent `Node(_, Leaf(_))`, which has no meaning; the converse lemma
-/// below needs this predicate to exclude it (first attempt, requiring only
-/// "not a Leaf" at the top, failed: `vc_lemma_children_ok ✘ (7/8)`).
+/// below needs this predicate to exclude it.
 #[logic(open)]
 pub fn is_spine(t: ConsTree) -> bool {
     match t {
@@ -106,7 +91,6 @@ pub fn is_spine(t: ConsTree) -> bool {
     }
 }
 
-/// Converse direction: a node whose children are all ok is ok.
 #[logic]
 #[requires(forall<i> 0 <= i && i < len(t) ==> ok(child(t, i)))]
 #[requires(is_spine(t))]

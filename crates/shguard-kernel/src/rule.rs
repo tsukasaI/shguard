@@ -1,10 +1,6 @@
 //! Rules: patterns that raise a decision for a matching simple command.
 //!
-//! Matching is defined in [`crate::decide`]. A rule hits a simple command when
-//! the command's key matches `key`, every entry of `opts` is present (an
-//! entry is a set of alias names, present when any one of them is), and any
-//! target matches (an empty `targets` means any). Rules only raise the
-//! verdict; user allows are catalog rows, never rules.
+//! Rules only raise the verdict; user allows are catalog rows, never rules.
 
 use crate::ast::Part;
 use crate::catalog::OptName;
@@ -50,9 +46,8 @@ pub enum PatKind {
     Under,
     /// The pattern is one or more whole segments of the word, anywhere in it:
     /// it starts at the word's start or right after a `/`, and ends at the
-    /// word's end or right before a `/` (`.ssh` covers `~/.ssh/id_rsa`,
-    /// `/Users/me/.ssh` and `sub/.ssh`, not `.sshx`; `.config/gh` covers
-    /// `/h/.config/gh/hosts.yml`). The word's `~` head plays no part.
+    /// word's end or right before a `/` (`.ssh` covers `~/.ssh/id_rsa`, not
+    /// `.sshx`). The word's `~` head plays no part.
     Component,
     /// Like `Component`, but the pattern's end need not be a segment's end:
     /// it starts a segment (`.env.` covers `sub/.env.local`).
@@ -63,15 +58,13 @@ pub enum PatKind {
 /// `[Opaque(Tilde), Lit("/.bashrc")]`.
 ///
 /// A `/`-led pattern never covers a word that starts with `~`: to cover the
-/// home directory, add a `~` `Prefix` or `Under` target as well (see
-/// [`crate::decide`] for how patterns match).
+/// home directory, add a `~` `Prefix` or `Under` target as well.
 ///
 /// A pattern with a non-ASCII byte, or an `Exact` or `Under` pattern with a
-/// `..` segment, is matched like any other, but every word it matches
-/// already fails a path check (`PathNonAscii`, `PathDotDot`), so the
-/// command is Ask anyway: on an Ask rule such a target never changes the
-/// decision, and only a Block rule can raise it. (A `Prefix` `..` also
-/// matches `..x`, which passes the checks.)
+/// `..` segment, is matched like any other, but every word it matches already
+/// fails a path check, so the command is Ask anyway: on an Ask rule such a
+/// target never changes the decision, and only a Block rule can raise it. (A
+/// `Prefix` `..` also matches `..x`, which passes the checks.)
 #[derive(Clone, Debug)]
 #[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub struct Pat {
@@ -79,7 +72,6 @@ pub struct Pat {
     pub(crate) kind: PatKind,
 }
 
-/// A pattern has at least one part.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn pat_wf(parts: Seq<Part>) -> bool {
@@ -121,7 +113,6 @@ pub enum Outcome {
     Block,
 }
 
-/// The decision a rule outcome stands for.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn outcome_decision(o: Outcome) -> Decision {
@@ -142,7 +133,6 @@ pub struct OptAlts {
     pub(crate) names: Vec<OptName>,
 }
 
-/// An alias set has at least one name.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn alts_wf(names: Seq<OptName>) -> bool {

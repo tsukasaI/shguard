@@ -1,15 +1,8 @@
-# The embedded core catalog: shell builtins and read-mostly tools.
-#
-# Every row lists only options that mean the same thing, with the same value
-# shape, on BSD/macOS and GNU, so the grammar matches whichever the host has
-# (rg and tokei have one implementation). coreutils and grep rows are
-# `strict`: BSD getopt stops at the first operand, so an option after an
-# operand is Unknown here. A command a row covers is Allow unless a rule
-# below raises it; Allow means the parser and catalog read the whole
-# command, nothing more. An option a row lacks makes the command Unknown.
-#
-# Writing rows (cp, rm, mkdir, uniq) are Allowed only for relative paths: an
-# absolute or `~` path is an Ask, and a few targets are a Block.
+# Rows list only options that mean the same thing, with the same value shape,
+# on BSD/macOS and GNU, so the grammar matches whichever the host has (rg and
+# tokei have one implementation). coreutils and grep rows are `strict`: BSD
+# getopt stops at the first operand, so an option after an operand is Unknown
+# here.
 
 # The shell builtin. `-e` and `-@` are left out (bash only / not everywhere).
 # `cd` with no operand goes to $HOME and is a plain Allow here.
@@ -1006,7 +999,6 @@ long = "help"
 [[row.opt]]
 long = "version"
 
-# Hints only add text to the reason of an Unknown command.
 [[hint]]
 key = ["find"]
 text = "find has no row: its options (-exec, -delete) are outside the grammar; fd and rg --files list files"
@@ -1047,13 +1039,12 @@ targets = [
   { pat = "/System", kind = "under" },
 ]
 
-# Block: device files, shell init and tool config, secrets and the project's
-# own hook and config directories. The directories are `under`: `.git` and
-# `.git/hooks/x` hit, `.github` and `.gitignore` do not, and `/dev` does not
-# cover `/devops`. The kernel normalizes relative paths before it compares
-# them (`././.git` and `.//.git` are `.git`) and folds ASCII case (`.GIT` is
-# `.git`, as on a case-insensitive macOS volume). A path that reaches `.git`
-# below another directory is not matched.
+# The directories are `under`: `.git` and `.git/hooks/x` hit, `.github` and
+# `.gitignore` do not, and `/dev` does not cover `/devops`. The kernel
+# normalizes relative paths before it compares them (`././.git` and `.//.git`
+# are `.git`) and folds ASCII case (`.GIT` is `.git`, as on a case-insensitive
+# macOS volume). A path that reaches `.git` below another directory is not
+# matched.
 [[rule]]
 id = "cp-block-sensitive-target"
 key = ["cp"]
@@ -1210,10 +1201,6 @@ targets = [
   { pat = "~/Library/LaunchAgents", kind = "prefix" },
 ]
 
-# Ask: the kernel has no working directory, so it cannot tell a path inside the
-# project from one outside. Only relative paths are Allowed for writing rows.
-# A word that starts with `^` is asked as well: zsh reads `^foo` as a glob
-# that matches everything except `foo`, and the lexer does not see it as one.
 [[rule]]
 id = "cp-ask-nonlocal-target"
 key = ["cp"]
@@ -1258,8 +1245,7 @@ targets = [
   { pat = "^", kind = "prefix" },
 ]
 
-# Ask: credential files and directories, wherever they are. The targets are
-# segments anywhere in the path (#1113), so `~/.ssh/id_rsa`,
+# The targets are segments anywhere in the path (#1113), so `~/.ssh/id_rsa`,
 # `/Users/me/.ssh/id_rsa`, `/System/Volumes/Data/Users/me/.ssh/id_rsa` and
 # `sub/.env` all hit. Directories and rc files are whole segments
 # (`component`: `.ssh`, not `.sshd_config`); history files, key files and
@@ -1459,9 +1445,8 @@ targets = [
   { pat = ".env_", kind = "component_prefix" },
 ]
 
-# ripgrep reads options with lexopt, which strips one `=` from an attached short
-# value, so `rg -f=.env x` reads `.env` while the credential targets above see
-# `=.env` (#1315). Not on the grep row: `grep -f=x` names the file `=x`.
+# ripgrep reads options with lexopt, which strips one `=` from an attached
+# short value (#1315). Not on the grep row: `grep -f=x` names the file `=x`.
 [[rule]]
 id = "rg-ask-attached-equals"
 key = ["rg"]
@@ -1623,8 +1608,6 @@ targets = [
   { pat = ".env_", kind = "component_prefix" },
 ]
 
-# Ask: a recursive search from the filesystem root or a home directory reads
-# every secret under it.
 [[rule]]
 id = "grep-ask-recursive-broad"
 key = ["grep"]
@@ -1642,7 +1625,6 @@ targets = [
   { pat = "/private/var/root", kind = "under" },
 ]
 
-# rg is always recursive.
 [[rule]]
 id = "rg-ask-broad"
 key = ["rg"]
@@ -1676,7 +1658,6 @@ targets = [
   { pat = "/private/var/root", kind = "under" },
 ]
 
-# fd is recursive: it lists every name under `/` or a home directory.
 [[rule]]
 id = "fd-ask-broad"
 key = ["fd"]
@@ -1693,8 +1674,6 @@ targets = [
   { pat = "/private/var/root", kind = "under" },
 ]
 
-# tree is recursive, and eza is with -R or -T: they list every name under
-# `/` or a home directory.
 [[rule]]
 id = "tree-ask-broad"
 key = ["tree"]

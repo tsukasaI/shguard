@@ -1,26 +1,15 @@
 //! Oracle 4: the argv real bash 5 builds for every simple command.
 //!
-//! For each accepted input and each simple command in our AST, the source
-//! text of its words (never its redirects) is handed to bash as the arguments
-//! of `bash -c 'printf "%s\0" "$#"; printf "%s\0" "$@"' -- WORDS`. Bash does
-//! quote removal, escapes and concatenation on them, and prints the resulting
-//! argv NUL-separated, count first. That argv must equal the bytes our AST
-//! says the words are: a `Lit` as it is, a `Var` as the value bash has for
-//! `"$name"`, a `Tilde` as the value bash has for `~`. Those two values come
-//! from bash too, so variable semantics stay opaque as in the kernel; what is
-//! under test is quote removal, escapes, concatenation, and the absence of
-//! splitting and globbing.
+//! The `Var` and `Tilde` values come from bash too, so variable semantics
+//! stay opaque as in the kernel; what is under test is quote removal,
+//! escapes, concatenation, and the absence of splitting and globbing.
 //!
-//! Why nothing executes: the legacy engine ran candidates behind PATH shims
-//! and read an xtrace. The subset has no command or process substitution, so
-//! no word can run anything, and running the commands themselves would be
+//! Why nothing executes: the subset has no command or process substitution,
+//! so no word can run anything, and running the commands themselves would be
 //! dangerous: `/bin/rm -rf /` parses, and `exec`, `trap`, `hash -p` and
 //! `enable -f` would take effect for real. Here the command text only ever
 //! appears as arguments of the inner bash.
 //!
-//! Every spawned bash gets a cleared environment, an empty `PATH` directory,
-//! a temporary `HOME` and working directory, `LC_ALL=C`, and the
-//! `run_command` timeout.
 //! Variables the input references get an adversarial value, which proves that
 //! `"$X"` stays one word and is not expanded again.
 
@@ -35,9 +24,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::TempDir;
 
-/// The inner script, single-quoted for splicing into the outer one. The
-/// leading `"$#"` field is what tells a real trailing empty argument from the
-/// empty piece after the last NUL.
+/// The leading `"$#"` field is what tells a real trailing empty argument from
+/// the empty piece after the last NUL.
 const INNER_SCRIPT_QUOTED: &str = r#"'printf "%s\0" "$#"; printf "%s\0" "$@"'"#;
 
 /// Variables that get no adversarial value: bash sets or reads them itself,
@@ -82,7 +70,7 @@ const MANAGED_PREFIXES: &[&str] = &["BASH", "LC_", "LD_", "DYLD_"];
 
 /// Variables whose value differs between two processes, or between the
 /// capture of `"$name"` alone and of the whole command, so the two sides
-/// cannot agree. An input that references one is skipped and counted.
+/// cannot agree.
 const VOLATILE: &[&str] = &[
     "_",
     "RANDOM",
@@ -97,15 +85,12 @@ const VOLATILE: &[&str] = &[
     "BASH_ARGV0",
 ];
 
-/// Spaces, a tab, a newline, glob bytes, a tilde, a literal command
-/// substitution and a trailing space.
 const ADVERSARIAL: &str = " a  b\t*?[a] ~ $(echo no)\nz ";
 
 fn is_managed(name: &str) -> bool {
     MANAGED.contains(&name) || MANAGED_PREFIXES.iter().any(|p| name.starts_with(p))
 }
 
-/// The bash and the directories every spawn uses.
 struct Sandbox {
     bash: PathBuf,
     path_dir: TempDir,
@@ -123,7 +108,6 @@ impl Sandbox {
         }
     }
 
-    /// Bash's argv for the words `text`, in the environment `vars`.
     fn capture(&self, text: &[u8], vars: &[(String, String)]) -> Result<Vec<Vec<u8>>, String> {
         let bash = self.bash.to_str().expect("bash path is UTF-8");
         let mut script = format!(
@@ -170,7 +154,6 @@ impl Sandbox {
             .collect())
     }
 
-    /// The one field bash gives for the single word `word`.
     fn value(&self, word: &str, vars: &[(String, String)]) -> Result<Vec<u8>, String> {
         let mut argv = self.capture(word.as_bytes(), vars)?;
         match (argv.pop(), argv.is_empty()) {
@@ -180,7 +163,6 @@ impl Sandbox {
     }
 }
 
-/// Every simple command of the script, in source order.
 fn simples(script: &Script) -> Vec<&Simple> {
     let mut out = Vec::new();
     for and_or in script.items() {
@@ -196,8 +178,8 @@ fn is_volatile(name: &str) -> bool {
     VOLATILE.contains(&name)
 }
 
-/// The variables one simple command references. A name that is not a
-/// `[A-Za-z_][A-Za-z0-9_]*` name means the lexer over-extended a `$NAME`.
+/// A name that is not a `[A-Za-z_][A-Za-z0-9_]*` name means the lexer
+/// over-extended a `$NAME`.
 fn command_names(simple: &Simple) -> Vec<String> {
     let mut names = Vec::new();
     for word in simple.words() {
@@ -220,8 +202,6 @@ fn variable_names(simples: &[&Simple]) -> Vec<String> {
     names.into_iter().collect()
 }
 
-/// The source text of the words of each simple command: lexemes split on
-/// operators, redirects dropped, and the word counts checked against the AST.
 fn word_texts<'a>(input: &'a [u8], simples: &[&Simple]) -> Vec<Vec<&'a [u8]>> {
     let mut groups = Vec::new();
     let mut current = Vec::new();
@@ -318,8 +298,6 @@ struct Tally {
     skipped_commands: usize,
 }
 
-/// The bytes our AST says `word` is, given the values bash has for the
-/// variables and the tilde.
 fn expected_word(
     word: &Word,
     values: &BTreeMap<String, Vec<u8>>,
@@ -338,7 +316,6 @@ fn expected_word(
     Some(bytes)
 }
 
-/// Compares every simple command of `case`; failures are appended.
 fn check_case(sandbox: &Sandbox, case: &Case, tally: &mut Tally, failures: &mut Vec<String>) {
     let input = case.input.as_bytes();
     let script = parse(input).expect("corpus inputs are accepted");

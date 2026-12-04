@@ -1,8 +1,7 @@
 //! Oracle 3: `bash -n` (syntax acceptance only).
 //!
-//! The binary is `SHGUARD_DIFF_BASH` (default `bash` on PATH). It must be
-//! bash 5 or newer: macOS `/bin/bash` is 3.2 and parses differently, so an
-//! older bash fails the test instead of skipping it.
+//! Must be bash 5 or newer: macOS `/bin/bash` is 3.2 and parses differently,
+//! so an older bash fails the test instead of skipping it.
 
 use super::{bash_program, corpus, require_bash5, run};
 

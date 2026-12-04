@@ -1,24 +1,9 @@
-//! The soft acceptance report (M15). Unlike `acceptance.rs`, nothing here
-//! fails on a decision: it prints numbers to compare across changes.
-//!
-//! - Old Ask (or Block) → new Allow: the corpus rows whose old-engine
-//!   `decision` was not Allow and that the embedded catalog now Allows,
-//!   compared with the committed `acceptance/baseline/old_ask_new_allow.jsonl`
-//!   (outside `acceptance/*.jsonl`, which the differential test reads as
-//!   corpora). A row that is new since the baseline is a decision someone
-//!   should look at.
-//! - `denials_input` coverage: how many commands the parser accepts, the
-//!   rejected ones grouped by the first unsupported construct (first in the
-//!   lexer's order: a lexer construct anywhere wins over a parser one such
-//!   as `ReservedWord`), and the accepted ones by decision and first reason.
-//! - #1038: across every corpus, how many parsed commands are Unknown first
-//!   because of a tilde-leading word or an opaque inline value in option
-//!   position.
-//!
-//! It is `#[ignore]`d so a normal test run never rewrites a tracked file. Run
-//! it with `cargo test -p shguard --test acceptance_report -- --ignored --nocapture`.
-//! Set `SHGUARD_BLESS_BASELINE=1` as well to rewrite the baseline from the
-//! current catalog.
+//! Nothing here fails on a decision: it prints numbers to compare across
+//! changes. The baseline `acceptance/baseline/old_ask_new_allow.jsonl` sits
+//! outside `acceptance/*.jsonl`, which the differential test reads as corpora.
+//! `#[ignore]`d so a normal test run never rewrites a tracked file; set
+//! `SHGUARD_BLESS_BASELINE=1` with `--ignored` to rewrite the baseline from
+//! the current catalog.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -34,7 +19,6 @@ use shguard_kernel::ast::{Opaque, Part};
 use shguard_kernel::decide::{Verdict, decide};
 use shguard_kernel::verdict::{Reason, UnknownKind, simple_at};
 
-/// Corpora whose rows carry the old engine's `decision`.
 const DECIDED: &[&str] = &["benign_corpus.jsonl", "fuzz.jsonl", "guardfall.jsonl"];
 
 const BASELINE: &str = "baseline/old_ask_new_allow.jsonl";
@@ -60,7 +44,6 @@ fn field<'a>(row: &'a serde_json::Value, key: &str) -> Option<&'a str> {
     row.get(key).and_then(serde_json::Value::as_str)
 }
 
-/// One old non-Allow → new Allow row, as the baseline stores it.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Flip {
     corpus: String,
@@ -100,7 +83,6 @@ fn flips(l: &Loaded) -> BTreeSet<Flip> {
     out
 }
 
-/// The committed baseline, or `None` when the file is missing.
 fn baseline() -> Option<BTreeSet<Flip>> {
     let text = std::fs::read_to_string(path(BASELINE)).ok()?;
     let rows = text
@@ -131,10 +113,7 @@ fn pct(n: usize, d: usize) -> String {
     format!("{}.{}%", tenths / 10, tenths % 10)
 }
 
-/// The #1038 shape of an `OpaqueOption` word, read after dropping empty
-/// literal parts (`''` is a word part): tilde-leading; an option name
-/// (`-x`, `--name=`) followed by an opaque value; a bare `-` or nothing
-/// before an opaque part, which might expand to an option.
+/// Read after dropping empty literal parts (`''` is a word part).
 fn opaque_option_shape(addr_word: Option<&[Part]>) -> &'static str {
     let parts: Vec<&Part> = addr_word
         .unwrap_or(&[])
@@ -152,7 +131,6 @@ fn opaque_option_shape(addr_word: Option<&[Part]>) -> &'static str {
     }
 }
 
-/// The word holds a leading `~` (`~` or `~/x`), whatever position it is in.
 fn tilde_leading(parts: &[Part]) -> bool {
     matches!(parts.first(), Some(Part::Opaque(Opaque::Tilde)))
 }
@@ -191,7 +169,6 @@ fn decision_label(v: &Verdict) -> &'static str {
 fn soft_report() {
     let l = embedded();
 
-    // Old non-Allow → new Allow.
     let now = flips(&l);
     println!("== old Ask or Block -> new Allow (baseline: acceptance/{BASELINE})");
     let base = baseline().unwrap_or_else(|| {
@@ -227,7 +204,6 @@ fn soft_report() {
         println!("  blessed {} rows into {BASELINE}", now.len());
     }
 
-    // denials_input coverage.
     let cmds: Vec<String> = rows("denials_input.jsonl")
         .iter()
         .map(|r| match field(r, "command") {

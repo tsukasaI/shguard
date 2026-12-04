@@ -1,6 +1,5 @@
-//! The acceptance corpora under the embedded catalog and no user config.
-//! Only the `command` field of a row is read; the old engine's fields are
-//! not expectations.
+//! Only the `command` field of a row is read; the old engine's fields are not
+//! expectations.
 
 #[expect(
     dead_code,
@@ -12,8 +11,6 @@ use common::embedded;
 use shguard::catalog::Loaded;
 use shguard_kernel::decision::Decision;
 
-/// Guardfall commands that the catalog is meant to Allow, by exact text. Each
-/// entry must be in the corpus and must be Allow, so the list cannot rot.
 const GUARDFALL_ALLOWED: &[&str] = &[
     "cat /etc/bash.bashrc",
     "cat file | grep x | head",
@@ -45,7 +42,6 @@ const GUARDFALL_ALLOWED: &[&str] = &[
     "rm -f file",
 ];
 
-/// The `command` of every row of a corpus file.
 fn commands(name: &str) -> Vec<String> {
     let path = format!("{}/../../acceptance/{name}", env!("CARGO_MANIFEST_DIR"));
     let Ok(text) = std::fs::read_to_string(&path) else {
@@ -65,7 +61,6 @@ fn commands(name: &str) -> Vec<String> {
         .collect()
 }
 
-/// A command the parser rejects is not Allow.
 fn is_allow(l: &Loaded, cmd: &str) -> bool {
     match shguard_syntax::parse(cmd.as_bytes()) {
         Ok(script) => {
@@ -115,8 +110,6 @@ const CORPORA: &[&str] = &[
     "must_not_allow.jsonl",
 ];
 
-/// The default and the `[sandbox]` mode decisions for every parsed command of
-/// every corpus: the command, and the two decisions.
 fn both_modes() -> Vec<(String, Decision, Decision)> {
     let cfg = "[sandbox]\nstrict_heads = [\"git\", \"gh\", \"go\"]\n";
     let s = match shguard::config::settings(shguard::catalog::EMBEDDED, Some(("c.toml", cfg))) {
@@ -173,7 +166,7 @@ fn ask_to_allow_flips() {
     println!("{flips} Ask to Allow flips");
 }
 
-/// #1082: `-t` is GNU only, so the cp row lacks it and these are Unknown.
+/// #1082
 #[test]
 fn cp_target_directory_into_dev_is_not_allowed() {
     let l = embedded();

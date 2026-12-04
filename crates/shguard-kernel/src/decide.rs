@@ -3,125 +3,24 @@
 //! rules).
 //!
 //! Everything here only raises a decision. Soundness means no wrong Allow,
-//! so a notion that fires more often than intended is safe, and the places
-//! where this module deliberately does so are listed below.
+//! so a notion that fires more often than intended is safe.
 //!
-//! # Selected row
+//! Points a future edit must keep:
 //!
-//! A covered simple command's selected row is the first row, in catalog
-//! order, that covers it (`selected_row`). Rules and path checks read the
-//! command through that row's argv parse. An uncovered simple command
-//! contributes Ask (its classification reason) and nothing else in v1, so a
-//! Block rule on a command whose parse fails yields Ask, not Block.
-//!
-//! # Rule hits (`hit_row`)
-//!
-//! A rule hits a covered simple command when:
-//! - its key matches the command the way row keys do (`key_matches`);
-//! - every option name of the rule overlaps an option the parse saw: they
-//!   share a short name, or have long names with equal bytes (#1025 A);
-//! - for `Scope::Simple`: the target list is empty, or some target word
-//!   matches some pattern. Target words are the words in `Operand(Path)`
-//!   and `OptValue(Path)` slots, and the inline values of `Opts(Some(Path))`
-//!   slots (`--file=/x`, `-t/x`): the bytes of the option word from the
-//!   slot's offset on, read as a literal path word without `~` (#1034). An
-//!   inline value that cannot be read (the word is opaque or the offset is
-//!   outside it; `argv_spec` never builds that, but it is not proved) counts
-//!   as matching any pattern;
-//! - for `Scope::PipeInto`: the command is not the first of its pipeline.
-//!   Targets are ignored.
-//!
-//! # Pattern match (`pat_matches`, #1026 A)
-//!
-//! Words and patterns are compared on a canonical view: adjacent `Lit`s
-//! merged, empty `Lit`s dropped. Of that view the kernel keeps the head
-//! (does it start with `~`), the lead (the literal bytes after the head, up
-//! to the next opaque part) and whether more opaque parts follow.
-//!
-//! Targets compare the lead ASCII case-folded (`match_lead`: `A`-`Z` to
-//! `a`-`z`), on words, patterns and inline values alike, because macOS
-//! volumes are case-insensitive (`.GIT` is `.git` there). On a
-//! case-sensitive filesystem this over-matches (`/ETC` hits `/etc`), which
-//! only raises decisions. Non-ASCII case is not folded; a path with a
-//! non-ASCII byte is Ask instead (`PathNonAscii`, below).
-//!
-//! Words and patterns alike get a key (`path_key`) when no opaque part
-//! follows the lead: a bare `~` has the key `/`, so `~`, `~/`, `~/.` and
-//! `~//` share one key; any other folded lead is normalized with
-//! `normalize_path`, relative ones included (`/etc/` and `/etc` share one
-//! key, and so do `././.git`, `.//.git` and `.git`). With an opaque part
-//! after the lead, the key is the folded lead. The heads must agree, and
-//! then a pattern matches when either reading holds:
-//! - on keys: `Exact` when the word has no further opaque part and the keys
-//!   are equal; `Prefix` when the pattern's key is a byte prefix of the
-//!   word's; `Under` when it is a byte prefix that ends at the end of the
-//!   word's key, right before a `/` of it, or with a `/` of its own
-//!   (`under_l`);
-//! - on the pattern's folded lead against the word's normalized lead
-//!   (without the `~` rule): the same three comparisons. The loader admits
-//!   only targets in normal form, so for them this reading adds nothing;
-//!   it is kept so the key reading only adds hits.
-//!
-//! A byte prefix over-matches (`/etc` as `Prefix` matches `/etcfoo`), which
-//! is acceptable for raise-only rules; `Under` does not (`/etc` as `Under`
-//! matches `/etc` and `/etc/x` only). A pattern whose canonical view is
-//! empty (only empty `Lit`s) matches every word as `Prefix`, every word
-//! with an empty or `/`-led key as `Under`, and as `Exact` only a word that
-//! is itself empty.
-//!
-//! A `/`-led pattern never covers a `~` word, since the heads differ: to
-//! cover the home directory, add a `~` `Prefix` or `Under` target (`[Tilde]`
-//! as either matches every `~` word, `~` and `~/x` included).
-//!
-//! `Component` and `ComponentPrefix` (#1113) ignore the heads and compare
-//! keys only: the pattern's key must occur in the word's key starting at
-//! the key's start or right after a `/` (`seg_at`); `Component` also needs
-//! it to end at the key's end or right before a `/` (`seg_end`). So `.ssh`
-//! covers `~/.ssh/k` (key `/.ssh/k`), `/Users/me/.ssh` and `sub/.ssh`, and
-//! a multi-segment pattern (`.config/gh`) works the same way. An empty
-//! pattern key occurs at the start of every key, so as `ComponentPrefix` it
-//! matches every word (the loader admits no such target).
-//!
-//! This equals the canonical-sequence comparison for every pattern without
-//! an opaque part beyond a leading `~`, up to path normalization.
-//! Deliberately more permissive: a pattern with such a part (`$HOME/x`)
-//! matches every word.
-//!
-//! # Path checks (`word_path_fails`)
-//!
-//! On a covered simple command, each of these makes it Ask:
-//! - `PathOpaque`: a path word that is neither fully literal nor `~`
-//!   followed by literal bytes;
-//! - `PathDotDot`: a `..` segment in the literal bytes of a path word. This
-//!   also covers the bytes after a leading `~` (`~/../x`), a deliberate
-//!   extension;
-//! - `PathNonAscii`: a byte that is not ASCII in the literal bytes of a path
-//!   word. APFS folds Unicode case (`~/.ſſh` may name `~/.ssh`), which the
-//!   ASCII fold above cannot see;
-//! - `PathAfterCd`: a relative path word (no leading `/`, no `~`) after an
-//!   earlier covered command, in address order, whose selected row has
-//!   `changes_cwd`;
-//! - `SensitiveAfterCd`: the command itself, path words or not, when its
-//!   selected row is `cwd_sensitive` and such an earlier command exists
-//!   (`cd /x && git status` reads `/x`'s `.git/config`).
-//!
-//! The checks on words read the raw lead: not folded, not normalized.
-//! `SensitiveAfterCd` reads no word; it sits with them because it is
-//! decided by the same `cwd` state (`path_fail_row`).
-//!
-//! The same four checks apply to an inline path value
-//! (`inline_path_fails`). An empty value (`--file=`) is relative, so it fails
-//! `PathAfterCd` after a `cd`. An unreadable value fails as `PathOpaque`.
-//!
-//! # The decision and the verdict
-//!
-//! `decision_of` is Block when some rule with a Block outcome hits at some
-//! address; otherwise Ask when the script is not covered, a path check
-//! fails, or an Ask rule hits; otherwise Allow. [`decide`] computes it
-//! (T3) and returns a [`Verdict`] that owns the script (#1006). Its Allow
-//! carries an [`Allowed`], which only `decide` builds, from the [`Witness`]
-//! that `decide` itself obtains from `classify_script` on the catalog it was
-//! given; its invariant states the plan's corollary.
+//! - An uncovered simple command contributes Ask (its classification reason)
+//!   and nothing else, so a Block rule on a command whose parse fails yields
+//!   Ask, not Block.
+//! - Targets compare the lead ASCII case-folded (`match_lead`), because macOS
+//!   volumes are case-insensitive (`.GIT` is `.git` there). On a
+//!   case-sensitive filesystem this over-matches (`/ETC` hits `/etc`), which
+//!   only raises decisions.
+//! - For `Exact`, `Prefix` and `Under`, with agreeing heads a pattern matches
+//!   when either reading holds: on keys (`path_key`), or on the pattern's
+//!   folded lead against the word's normalized lead. The loader admits only
+//!   targets in normal form, so for them the second reading adds nothing; it
+//!   is kept so the key reading only adds hits.
+//! - Deliberately more permissive: a pattern with an opaque part beyond a
+//!   leading `~` (`$HOME/x`) matches every word.
 
 #[cfg(creusot)]
 use crate::argv::{
@@ -151,12 +50,6 @@ use crate::verdict::{simple_at_l, valid_addr};
 #[cfg(creusot)]
 use creusot_std::prelude::*;
 
-// ---------------------------------------------------------------------------
-// Selected row
-// ---------------------------------------------------------------------------
-
-/// `rows[j]` is the selected row of the command with words `ws`: the first
-/// row that covers it.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn selected_row(rows: Seq<Row>, j: Int, ws: Seq<Word>) -> bool {
@@ -165,18 +58,11 @@ pub fn selected_row(rows: Seq<Row>, j: Int, ws: Seq<Word>) -> bool {
     }
 }
 
-/// There is at most one selected row.
 #[cfg(creusot)]
 #[logic]
 #[ensures(forall<j, m> selected_row(rows, j, ws) && selected_row(rows, m, ws) ==> j == m)]
 pub fn lemma_selected_unique(rows: Seq<Row>, ws: Seq<Word>) {}
 
-// ---------------------------------------------------------------------------
-// Canonical view of words and patterns
-// ---------------------------------------------------------------------------
-
-/// The index of the first part of `parts[j..]` that is not an empty `Lit`,
-/// or `parts.len()`.
 #[cfg(creusot)]
 #[logic(open)]
 #[variant(parts.len() - j)]
@@ -193,7 +79,6 @@ pub fn lead_skip(parts: Seq<Part>, j: Int) -> Int {
     }
 }
 
-/// `p` is a `~`.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn is_tilde(p: Part) -> bool {
@@ -203,14 +88,12 @@ pub fn is_tilde(p: Part) -> bool {
     }
 }
 
-/// The canonical view of `parts` starts with `~`.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn path_tilde(parts: Seq<Part>) -> bool {
     pearlite! { lead_skip(parts, 0) < parts.len() && is_tilde(parts[lead_skip(parts, 0)]) }
 }
 
-/// Where the lead starts: after the leading `~`, if any.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn body_start(parts: Seq<Part>) -> Int {
@@ -221,37 +104,30 @@ pub fn body_start(parts: Seq<Part>) -> Int {
     }
 }
 
-/// The literal bytes after the head, up to the next opaque part.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn path_lead(parts: Seq<Part>) -> Seq<u8> {
     lit_prefix(parts, body_start(parts))
 }
 
-/// An opaque part follows the lead: the word is neither fully literal nor
-/// `~` followed by literal bytes.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn path_more(parts: Seq<Part>) -> bool {
     has_opaque(parts, body_start(parts))
 }
 
-/// `b` starts with `/`.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn starts_slash(b: Seq<u8>) -> bool {
     pearlite! { b.len() > 0 && b[0] == SLASH }
 }
 
-/// The lead as targets compare it: ASCII case-folded. Path checks read the
-/// raw `path_lead` instead.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn match_lead(parts: Seq<Part>) -> Seq<u8> {
     fold_l(path_lead(parts))
 }
 
-/// The folded lead, normalized when nothing opaque follows it.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn path_norm(parts: Seq<Part>) -> Seq<u8> {
@@ -262,8 +138,6 @@ pub fn path_norm(parts: Seq<Part>) -> Seq<u8> {
     }
 }
 
-/// The key a word or pattern is compared on: `path_norm`, except that a
-/// bare `~` (nothing after it) has the key `/`, like `~/`.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn path_key(parts: Seq<Part>) -> Seq<u8> {
@@ -274,15 +148,12 @@ pub fn path_key(parts: Seq<Part>) -> Seq<u8> {
     }
 }
 
-/// `q` is a byte prefix of `s`.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn is_prefix(q: Seq<u8>, s: Seq<u8>) -> bool {
     pearlite! { q.len() <= s.len() && s.subsequence(0, q.len()) == q }
 }
 
-/// `q` is `s` or a path above it: a byte prefix of `s` that ends at the end
-/// of `s`, right before a `/` of `s`, or with a `/` of its own.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn under_l(q: Seq<u8>, s: Seq<u8>) -> bool {
@@ -294,10 +165,6 @@ pub fn under_l(q: Seq<u8>, s: Seq<u8>) -> bool {
     }
 }
 
-/// `Under` stops at a component boundary: a pattern key that does not end
-/// in `/` covers a longer word only when the word continues with `/`. This
-/// is what tells `Under` apart from `Prefix` (`/etc` does not cover
-/// `/etcfoo`).
 #[cfg(creusot)]
 #[logic]
 #[requires(under_l(q, s))]
@@ -306,8 +173,6 @@ pub fn under_l(q: Seq<u8>, s: Seq<u8>) -> bool {
 #[ensures(s[q.len()] == SLASH)]
 pub fn lemma_under_boundary(q: Seq<u8>, s: Seq<u8>) {}
 
-/// `p` occurs in `k` at `i`, and `i` starts a segment of `k`: it is `k`'s
-/// start or right after a `/`.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn seg_at(p: Seq<u8>, k: Seq<u8>, i: Int) -> bool {
@@ -318,33 +183,24 @@ pub fn seg_at(p: Seq<u8>, k: Seq<u8>, i: Int) -> bool {
     }
 }
 
-/// The occurrence of `p` at `i` ends a segment of `k`: at `k`'s end or right
-/// before a `/`.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn seg_end(p: Seq<u8>, k: Seq<u8>, i: Int) -> bool {
     pearlite! { i + p.len() == k.len() || k[i + p.len()] == SLASH }
 }
 
-/// `p` occurs in `k` at `i` as `Component` (`whole`) or `ComponentPrefix`
-/// asks.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn seg_hit_l(p: Seq<u8>, k: Seq<u8>, i: Int, whole: bool) -> bool {
     seg_at(p, k, i) && (!whole || seg_end(p, k, i))
 }
 
-/// `p` occurs somewhere in `k` as `Component` (`whole`) or
-/// `ComponentPrefix` asks.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn component_l(p: Seq<u8>, k: Seq<u8>, whole: bool) -> bool {
     pearlite! { exists<i> seg_hit_l(p, k, i, whole) }
 }
 
-/// `pat`, an `Exact`, `Prefix` or `Under` pattern, matches a word whose view
-/// is head `wt`, normalized lead `wnorm`, key `wkey` and trailing-opaque
-/// flag `wmore`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn anchored_match_view(pat: Pat, wt: bool, wnorm: Seq<u8>, wkey: Seq<u8>, wmore: bool) -> bool {
@@ -373,8 +229,6 @@ pub fn anchored_match_view(pat: Pat, wt: bool, wnorm: Seq<u8>, wkey: Seq<u8>, wm
     }
 }
 
-/// `pat` matches a word whose view is head `wt`, normalized lead `wnorm`,
-/// key `wkey` and trailing-opaque flag `wmore`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn pat_match_view(pat: Pat, wt: bool, wnorm: Seq<u8>, wkey: Seq<u8>, wmore: bool) -> bool {
@@ -393,7 +247,6 @@ pub fn pat_match_view(pat: Pat, wt: bool, wnorm: Seq<u8>, wkey: Seq<u8>, wmore: 
     }
 }
 
-/// `pat` matches the word with parts `parts`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn pat_matches(pat: Pat, parts: Seq<Part>) -> bool {
@@ -406,18 +259,12 @@ pub fn pat_matches(pat: Pat, parts: Seq<Part>) -> bool {
     )
 }
 
-/// Some pattern of `targets` matches the word with parts `parts`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn some_pat_matches(targets: Seq<Pat>, parts: Seq<Part>) -> bool {
     pearlite! { exists<t> 0 <= t && t < targets.len() && pat_matches(targets[t], parts) }
 }
 
-// ---------------------------------------------------------------------------
-// Rule hits
-// ---------------------------------------------------------------------------
-
-/// `r` is the path role.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn is_path_role(r: Role) -> bool {
@@ -427,16 +274,12 @@ pub fn is_path_role(r: Role) -> bool {
     }
 }
 
-/// The inline value of the option word with parts `parts`: its known bytes
-/// from the offset `off` on.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn inline_value(parts: Seq<Part>, off: Int) -> Seq<u8> {
     pearlite! { lit_prefix(parts, 0).subsequence(off, lit_prefix(parts, 0).len()) }
 }
 
-/// The key an inline value is compared on: folded and normalized, like a
-/// literal path word (`path_norm` with no `~` and nothing opaque).
 #[cfg(creusot)]
 #[logic(open)]
 pub fn inline_norm(v: Seq<u8>) -> Seq<u8> {
@@ -444,18 +287,15 @@ pub fn inline_norm(v: Seq<u8>) -> Seq<u8> {
 }
 
 /// The inline value cannot be read: the option word is opaque or `off` is
-/// outside it. `argv_spec` never builds such a slot (only a non-opaque word
-/// is an option word, and the offset is at most its length), but nothing
-/// proves that alignment, so a bad value fails closed: it hits every
-/// pattern and fails the path check.
+/// outside it. `argv_spec` never builds such a slot, but nothing proves that
+/// alignment, so a bad value fails closed: it hits every pattern and fails
+/// the path check.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn inline_bad(parts: Seq<Part>, off: Int) -> bool {
     pearlite! { has_opaque(parts, 0) || off < 0 || off > lit_prefix(parts, 0).len() }
 }
 
-/// Some pattern of `targets` matches the inline value at `off` of the option
-/// word with parts `parts`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn inline_path_hit(targets: Seq<Pat>, parts: Seq<Part>, off: Int) -> bool {
@@ -467,8 +307,6 @@ pub fn inline_path_hit(targets: Seq<Pat>, parts: Seq<Part>, off: Int) -> bool {
     }
 }
 
-/// The inline value at `off` of the option word with parts `parts` fails a
-/// path check; `cwd`: an earlier command changed the working directory.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn inline_path_fails(parts: Seq<Part>, off: Int, cwd: bool) -> bool {
@@ -480,9 +318,6 @@ pub fn inline_path_fails(parts: Seq<Part>, off: Int, cwd: bool) -> bool {
     }
 }
 
-/// The rule's targets hit the slot `s`, which is the word with parts `parts`:
-/// a path operand or option value by `some_pat_matches`, a path value given
-/// inline in an option word by `inline_path_hit`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn slot_hits(targets: Seq<Pat>, parts: Seq<Part>, s: SlotL) -> bool {
@@ -496,7 +331,6 @@ pub fn slot_hits(targets: Seq<Pat>, parts: Seq<Part>, s: SlotL) -> bool {
     }
 }
 
-/// The rule's targets hit the parse `slots` of `ws[start..]`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn targets_hit(targets: Seq<Pat>, ws: Seq<Word>, start: Int, slots: Seq<SlotL>) -> bool {
@@ -507,8 +341,6 @@ pub fn targets_hit(targets: Seq<Pat>, ws: Seq<Word>, start: Int, slots: Seq<Slot
     }
 }
 
-/// The rule's option name `n` overlaps the grammar option `o`: a shared
-/// short name, or long names with equal bytes.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn name_overlaps(n: OptName, o: Opt) -> bool {
@@ -521,7 +353,6 @@ pub fn name_overlaps(n: OptName, o: Opt) -> bool {
     }
 }
 
-/// Some option the parse saw (`seen`, indices into `gopts`) overlaps `n`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn opt_seen_l(n: OptName, gopts: Seq<Opt>, seen: Seq<Int>) -> bool {
@@ -531,7 +362,6 @@ pub fn opt_seen_l(n: OptName, gopts: Seq<Opt>, seen: Seq<Int>) -> bool {
     }
 }
 
-/// Some name of the alias set `names` overlaps an option the parse saw.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn alts_seen_l(names: Seq<OptName>, gopts: Seq<Opt>, seen: Seq<Int>) -> bool {
@@ -540,17 +370,12 @@ pub fn alts_seen_l(names: Seq<OptName>, gopts: Seq<Opt>, seen: Seq<Int>) -> bool
     }
 }
 
-/// Every entry of the rule has some alternative name that overlaps an option
-/// the parse saw: entries are conjoined, the names inside an entry disjoined.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn opts_hit(ropts: Seq<OptAlts>, gopts: Seq<Opt>, seen: Seq<Int>) -> bool {
     pearlite! { forall<t> 0 <= t && t < ropts.len() ==> alts_seen_l(ropts[t].names@, gopts, seen) }
 }
 
-/// `rule` hits the command with words `ws`, read by a grammar with options
-/// `gopts` as the parse (`slots`, `seen`) of `ws[start..]`. `piped`: the
-/// command is not the first of its pipeline.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn hit_parsed(
@@ -572,7 +397,6 @@ pub fn hit_parsed(
     }
 }
 
-/// `rule` hits the command with words `ws` through the parse of `row`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn hit_row(rule: Rule, row: Row, ws: Seq<Word>, piped: bool) -> bool {
@@ -585,18 +409,12 @@ pub fn hit_row(rule: Rule, row: Row, ws: Seq<Word>, piped: bool) -> bool {
     }
 }
 
-/// `rule` hits the command with words `ws` through its selected row.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn sel_hit(rows: Seq<Row>, rule: Rule, ws: Seq<Word>, piped: bool) -> bool {
     pearlite! { exists<j> selected_row(rows, j, ws) && hit_row(rule, rows[j], ws, piped) }
 }
 
-// ---------------------------------------------------------------------------
-// Path checks
-// ---------------------------------------------------------------------------
-
-/// A `..` segment starts at byte `i` of `b`.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn dotdot_at(b: Seq<u8>, i: Int) -> bool {
@@ -607,29 +425,24 @@ pub fn dotdot_at(b: Seq<u8>, i: Int) -> bool {
     }
 }
 
-/// `b` has a `..` segment.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn has_dotdot_l(b: Seq<u8>) -> bool {
     pearlite! { exists<i> dotdot_at(b, i) }
 }
 
-/// Byte `i` of `b` is not ASCII.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn nonascii_at(b: Seq<u8>, i: Int) -> bool {
     pearlite! { 0 <= i && i < b.len() && b[i] >= NON_ASCII }
 }
 
-/// `b` has a byte that is not ASCII.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn has_nonascii_l(b: Seq<u8>) -> bool {
     pearlite! { exists<i> nonascii_at(b, i) }
 }
 
-/// The path word with parts `parts` fails a path check; `cwd`: an earlier
-/// command changed the working directory.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn word_path_fails(parts: Seq<Part>, cwd: bool) -> bool {
@@ -639,9 +452,6 @@ pub fn word_path_fails(parts: Seq<Part>, cwd: bool) -> bool {
         || (cwd && !path_tilde(parts) && !starts_slash(path_lead(parts)))
 }
 
-/// The slot `s`, which is the word with parts `parts`, fails a path check:
-/// a path operand or option value by `word_path_fails`, a path value given
-/// inline in an option word by `inline_path_fails`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn slot_fails(parts: Seq<Part>, s: SlotL, cwd: bool) -> bool {
@@ -655,7 +465,6 @@ pub fn slot_fails(parts: Seq<Part>, s: SlotL, cwd: bool) -> bool {
     }
 }
 
-/// Some slot of the parse `slots` of `ws[start..]` fails a path check.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn path_fail_parsed(ws: Seq<Word>, start: Int, slots: Seq<SlotL>, cwd: bool) -> bool {
@@ -664,8 +473,6 @@ pub fn path_fail_parsed(ws: Seq<Word>, start: Int, slots: Seq<SlotL>, cwd: bool)
     }
 }
 
-/// The command with words `ws` fails a path check through the parse of
-/// `row`. A `cwd_sensitive` row fails it after a `cd` whatever its words.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn path_fail_row(row: Row, ws: Seq<Word>, cwd: bool) -> bool {
@@ -678,22 +485,18 @@ pub fn path_fail_row(row: Row, ws: Seq<Word>, cwd: bool) -> bool {
     }
 }
 
-/// The command with words `ws` fails a path check through its selected row.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn sel_path_fail(rows: Seq<Row>, ws: Seq<Word>, cwd: bool) -> bool {
     pearlite! { exists<j> selected_row(rows, j, ws) && path_fail_row(rows[j], ws, cwd) }
 }
 
-/// The command with words `ws` is covered and its selected row changes the
-/// working directory.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn sel_cwd(rows: Seq<Row>, ws: Seq<Word>) -> bool {
     pearlite! { exists<j> selected_row(rows, j, ws) && rows[j].changes_cwd }
 }
 
-/// With `rows[j]` selected, the `sel_*` predicates are those of `rows[j]`.
 #[cfg(creusot)]
 #[logic]
 #[requires(selected_row(rows, j, ws))]
@@ -705,11 +508,6 @@ pub fn lemma_sel(rows: Seq<Row>, j: Int, ws: Seq<Word>) {
     lemma_selected_unique(rows, ws)
 }
 
-// ---------------------------------------------------------------------------
-// Addresses and the decision
-// ---------------------------------------------------------------------------
-
-/// `b` names a command before position `(i, k, c)` (item, link, command).
 #[cfg(creusot)]
 #[logic(open)]
 pub fn pos_before(b: Addr, i: Int, k: Int, c: Int) -> bool {
@@ -718,8 +516,6 @@ pub fn pos_before(b: Addr, i: Int, k: Int, c: Int) -> bool {
     }
 }
 
-/// Some covered command before position `(i, k, c)` has a selected row
-/// that changes the working directory.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn cwd_upto(cat: Catalog, sc: Script, i: Int, k: Int, c: Int) -> bool {
@@ -729,14 +525,12 @@ pub fn cwd_upto(cat: Catalog, sc: Script, i: Int, k: Int, c: Int) -> bool {
     }
 }
 
-/// Some command before `a` changes the working directory.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn cwd_before(cat: Catalog, sc: Script, a: Addr) -> bool {
     pearlite! { cwd_upto(cat, sc, a.item@, a.link@, a.cmd@) }
 }
 
-/// The hit predicate: `rule` hits the command at `a`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn hits_at(cat: Catalog, rule: Rule, sc: Script, a: Addr) -> bool {
@@ -745,7 +539,6 @@ pub fn hits_at(cat: Catalog, rule: Rule, sc: Script, a: Addr) -> bool {
     }
 }
 
-/// The command at `a` fails a path check.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn path_fails_at(cat: Catalog, sc: Script, a: Addr) -> bool {
@@ -755,7 +548,6 @@ pub fn path_fails_at(cat: Catalog, sc: Script, a: Addr) -> bool {
     }
 }
 
-/// Some rule with a Block outcome hits the command at `a`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn cmd_block(cat: Catalog, rules: Seq<Rule>, sc: Script, a: Addr) -> bool {
@@ -765,8 +557,6 @@ pub fn cmd_block(cat: Catalog, rules: Seq<Rule>, sc: Script, a: Addr) -> bool {
     }
 }
 
-/// The command at `a` is uncovered, fails a path check, or is hit by a rule
-/// with an Ask outcome.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn cmd_ask(cat: Catalog, rules: Seq<Rule>, sc: Script, a: Addr) -> bool {
@@ -778,7 +568,6 @@ pub fn cmd_ask(cat: Catalog, rules: Seq<Rule>, sc: Script, a: Addr) -> bool {
     }
 }
 
-/// `cmd_block` holds before position `(i, k, c)`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn block_upto(cat: Catalog, rules: Seq<Rule>, sc: Script, i: Int, k: Int, c: Int) -> bool {
@@ -787,7 +576,6 @@ pub fn block_upto(cat: Catalog, rules: Seq<Rule>, sc: Script, i: Int, k: Int, c:
     }
 }
 
-/// `cmd_ask` holds before position `(i, k, c)`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn ask_upto(cat: Catalog, rules: Seq<Rule>, sc: Script, i: Int, k: Int, c: Int) -> bool {
@@ -796,23 +584,18 @@ pub fn ask_upto(cat: Catalog, rules: Seq<Rule>, sc: Script, i: Int, k: Int, c: I
     }
 }
 
-/// Some rule with a Block outcome hits somewhere in `sc`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn any_block(cat: Catalog, rules: Seq<Rule>, sc: Script) -> bool {
     pearlite! { exists<a: Addr> cmd_block(cat, rules, sc, a) }
 }
 
-/// Some command of `sc` is uncovered, fails a path check, or is hit by a
-/// rule with an Ask outcome.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn any_ask(cat: Catalog, rules: Seq<Rule>, sc: Script) -> bool {
     pearlite! { exists<a: Addr> cmd_ask(cat, rules, sc, a) }
 }
 
-/// The decision for `sc`: the join of Allow, Ask when `sc` is not covered,
-/// Ask when a path check fails, and the outcome of every hit of every rule.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn decision_of(cat: Catalog, rules: Seq<Rule>, sc: Script) -> Decision {
@@ -825,7 +608,6 @@ pub fn decision_of(cat: Catalog, rules: Seq<Rule>, sc: Script) -> Decision {
     }
 }
 
-/// No rule of `rules` hits anywhere in `sc`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn no_hits(cat: Catalog, rules: Seq<Rule>, sc: Script) -> bool {
@@ -834,14 +616,12 @@ pub fn no_hits(cat: Catalog, rules: Seq<Rule>, sc: Script) -> bool {
     }
 }
 
-/// No command of `sc` fails a path check.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn no_path_fail(cat: Catalog, sc: Script) -> bool {
     pearlite! { forall<a: Addr> !path_fails_at(cat, sc, a) }
 }
 
-/// Theorem T4: adding rules never lowers the decision.
 #[cfg(creusot)]
 #[logic]
 #[requires(forall<i> 0 <= i && i < r.len() ==> exists<j> 0 <= j && j < r2.len() && r2[j] == r[i])]
@@ -850,7 +630,6 @@ pub fn lemma_decide_monotone(c: Catalog, r: Seq<Rule>, r2: Seq<Rule>, s: Script)
     lemma_cmd_monotone(c, r, r2, s)
 }
 
-/// Adding rules keeps every per-command Block or Ask finding.
 #[cfg(creusot)]
 #[logic]
 #[requires(forall<i> 0 <= i && i < r.len() ==> exists<j> 0 <= j && j < r2.len() && r2[j] == r[i])]
@@ -858,8 +637,6 @@ pub fn lemma_decide_monotone(c: Catalog, r: Seq<Rule>, r2: Seq<Rule>, s: Script)
 #[ensures(forall<a: Addr> cmd_ask(c, r, s, a) ==> cmd_ask(c, r2, s, a))]
 pub fn lemma_cmd_monotone(c: Catalog, r: Seq<Rule>, r2: Seq<Rule>, s: Script) {}
 
-/// The plan's corollary: Allow means covered, no hit and no failed path
-/// check (and no code position, by [`lemma_covered_no_code`]).
 #[cfg(creusot)]
 #[logic]
 #[ensures(decision_of(c, r, s) == Decision::Allow ==> covered_script(c, s))]
@@ -869,15 +646,12 @@ pub fn lemma_allow_corollary(c: Catalog, r: Seq<Rule>, s: Script) {
     lemma_hit_finding(c, r, s)
 }
 
-/// Every hit is a per-command Block or Ask finding, by its outcome.
 #[cfg(creusot)]
 #[logic]
 #[ensures(forall<x, a: Addr> 0 <= x && x < r.len() && hits_at(c, r[x], s, a)
     ==> cmd_block(c, r, s, a) || cmd_ask(c, r, s, a))]
 pub fn lemma_hit_finding(c: Catalog, r: Seq<Rule>, s: Script) {}
 
-/// A covering row's parse has no code position: `argv_spec` makes every
-/// `Code` role Unknown.
 #[cfg(creusot)]
 #[logic]
 #[requires(row_covers(rows, j, ws))]
@@ -892,7 +666,6 @@ pub fn lemma_covered_no_code(rows: Seq<Row>, j: Int, ws: Seq<Word>) {
     }
 }
 
-/// Commands at the same position agree on every per-command predicate.
 #[cfg(creusot)]
 #[logic]
 #[requires(valid_addr(sc, a))]
@@ -902,7 +675,6 @@ pub fn lemma_covered_no_code(rows: Seq<Row>, j: Int, ws: Seq<Word>) {
         && cmd_ask(cat, rules, sc, b) == cmd_ask(cat, rules, sc, a))]
 pub fn lemma_same_cmd(cat: Catalog, rules: Seq<Rule>, sc: Script, a: Addr) {}
 
-/// Stepping over the command at `a` adds exactly its predicates.
 #[cfg(creusot)]
 #[logic]
 #[requires(valid_addr(sc, a))]
@@ -917,7 +689,6 @@ pub fn lemma_upto_step(cat: Catalog, rules: Seq<Rule>, sc: Script, a: Addr) {
     lemma_same_cmd(cat, rules, sc, a)
 }
 
-/// The number of commands of the pipeline at item `i`, link `k`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn pipe_len(sc: Script, i: Int, k: Int) -> Int {
@@ -930,7 +701,6 @@ pub fn pipe_len(sc: Script, i: Int, k: Int) -> Int {
     }
 }
 
-/// After the last command of a pipeline comes the next link.
 #[cfg(creusot)]
 #[logic]
 #[requires(0 <= i && i < sc.items@.len() && 0 <= k && k <= sc.items@[i].rest@.len())]
@@ -941,7 +711,6 @@ pub fn pipe_len(sc: Script, i: Int, k: Int) -> Int {
 #[ensures(cwd_upto(cat, sc, i, k, pipe_len(sc, i, k)) == cwd_upto(cat, sc, i, k + 1, 0))]
 pub fn lemma_upto_link(cat: Catalog, rules: Seq<Rule>, sc: Script, i: Int, k: Int) {}
 
-/// After the last link of an item comes the next item.
 #[cfg(creusot)]
 #[logic]
 #[requires(0 <= i && i < sc.items@.len())]
@@ -952,7 +721,6 @@ pub fn lemma_upto_link(cat: Catalog, rules: Seq<Rule>, sc: Script, i: Int, k: In
 #[ensures(cwd_upto(cat, sc, i, sc.items@[i].rest@.len() + 1, 0) == cwd_upto(cat, sc, i + 1, 0, 0))]
 pub fn lemma_upto_item(cat: Catalog, rules: Seq<Rule>, sc: Script, i: Int) {}
 
-/// Nothing precedes the first position; everything precedes the end.
 #[cfg(creusot)]
 #[logic]
 #[ensures(!block_upto(cat, rules, sc, 0, 0, 0) && !ask_upto(cat, rules, sc, 0, 0, 0)
@@ -961,26 +729,17 @@ pub fn lemma_upto_item(cat: Catalog, rules: Seq<Rule>, sc: Script, i: Int) {}
 #[ensures(ask_upto(cat, rules, sc, sc.items@.len(), 0, 0) == any_ask(cat, rules, sc))]
 pub fn lemma_upto_ends(cat: Catalog, rules: Seq<Rule>, sc: Script) {}
 
-// ---------------------------------------------------------------------------
-// The verdict
-// ---------------------------------------------------------------------------
-
-/// Proof that a script may run without asking: only [`decide`] builds one,
-/// from the [`Witness`] it obtains by classifying the script against the
-/// catalog it was given (`_sealed` is private to this module and there is
-/// no public constructor or conversion). The invariant ties the rules it was
-/// checked against to the witness's catalog, and states the plan's
-/// corollary: the script is covered, no rule hits and no path check fails.
+/// Proof that a script may run without asking: only [`decide`] builds one
+/// (`_sealed` is private to this module and there is no public constructor
+/// or conversion).
 #[cfg_attr(not(creusot), derive(Debug))]
 pub struct Allowed {
     _sealed: (),
-    /// The witness `decide` obtained; it owns the script.
     #[cfg_attr(
         not(any(creusot, test)),
         expect(dead_code, reason = "held for the proof invariant; no program reader")
     )]
     pub(crate) witness: Witness,
-    /// The rules the script was checked against (ghost).
     #[cfg(creusot)]
     pub(crate) rules: Snapshot<Seq<Rule>>,
 }
@@ -1008,7 +767,6 @@ pub enum Verdict {
     Block(Script, Reason),
 }
 
-/// The decision a verdict stands for.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn verdict_decision(v: Verdict) -> Decision {
@@ -1019,7 +777,6 @@ pub fn verdict_decision(v: Verdict) -> Decision {
     }
 }
 
-/// The script a verdict owns.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn verdict_script(v: Verdict) -> Script {
@@ -1030,8 +787,8 @@ pub fn verdict_script(v: Verdict) -> Script {
 }
 
 impl Verdict {
-    /// The decision alone; the integration tests read a verdict through this,
-    /// so it is kept as an exception to #1129.
+    /// The decision alone; kept for the integration tests, as an exception to
+    /// #1129.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result == verdict_decision(*self)))]
     #[must_use]
@@ -1044,11 +801,6 @@ impl Verdict {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Program side
-// ---------------------------------------------------------------------------
-
-/// The index of the first part that is not an empty `Lit`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result@ == lead_skip(parts@, 0)))]
 #[cfg_attr(creusot, ensures(result@ <= parts@.len()))]
@@ -1071,8 +823,6 @@ fn first_nonempty(parts: &[Part]) -> usize {
     j
 }
 
-/// The canonical view of `parts`: head is `~`, the lead, and whether an
-/// opaque part follows the lead.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result.0 == path_tilde(parts@)))]
 #[cfg_attr(creusot, ensures(result.1@ == path_lead(parts@)))]
@@ -1089,7 +839,6 @@ fn path_shape(parts: &[Part]) -> (bool, Vec<u8>, bool) {
     (tilde, lead, more)
 }
 
-/// The folded copy of a lead (see `match_lead`).
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result@ == fold_l(lead@)))]
 fn folded(mut lead: Vec<u8>) -> Vec<u8> {
@@ -1097,8 +846,6 @@ fn folded(mut lead: Vec<u8>) -> Vec<u8> {
     lead
 }
 
-/// The folded and normalized lead (see `path_norm`): fold first, then
-/// normalize when nothing opaque follows.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result@
     == if !more { norm_l(fold_l(lead@)) } else { fold_l(lead@) }))]
@@ -1107,7 +854,6 @@ fn path_norm_of(lead: Vec<u8>, more: bool) -> Vec<u8> {
     if more { lead } else { normalize_path(&lead) }
 }
 
-/// `q` is `s` or a path above it (see `under_l`).
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == under_l(q@, s@)))]
 fn under(s: &[u8], q: &[u8]) -> bool {
@@ -1117,7 +863,6 @@ fn under(s: &[u8], q: &[u8]) -> bool {
     q.len() == s.len() || s[q.len()] == SLASH || (!<[u8]>::is_empty(q) && q[q.len() - 1] == SLASH)
 }
 
-/// The one-byte path `/`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result@ == Seq::singleton(SLASH)))]
 #[expect(
@@ -1132,8 +877,6 @@ fn slash() -> Vec<u8> {
     v
 }
 
-/// The program view of a word or pattern (see the logic functions named in
-/// `path_view`'s contract).
 struct PathView {
     tilde: bool,
     lead: Vec<u8>,
@@ -1142,8 +885,6 @@ struct PathView {
     more: bool,
 }
 
-/// The view of `parts`: head, folded lead, normalized lead, key and whether
-/// an opaque part follows the lead.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result.tilde == path_tilde(parts@)))]
 #[cfg_attr(creusot, ensures(result.lead@ == match_lead(parts@)))]
@@ -1156,7 +897,6 @@ fn path_view(parts: &[Part]) -> PathView {
     let (tilde, lead, more) = path_shape(parts);
     let (_, lead2, _) = path_shape(parts);
     let (_, lead3, _) = path_shape(parts);
-    // A bare `~` has the key `/`, like `~/`.
     let bare = tilde && !more && <[u8]>::is_empty(&lead);
     let norm = path_norm_of(lead2, more);
     let key = if bare {
@@ -1173,7 +913,6 @@ fn path_view(parts: &[Part]) -> PathView {
     }
 }
 
-/// `p` equals `k[i..i + p.len()]`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(i@ + p@.len() <= k@.len()))]
 #[cfg_attr(creusot, ensures(result == (k@.subsequence(i@, i@ + p@.len()) == p@)))]
@@ -1195,8 +934,6 @@ fn eq_at(k: &[u8], i: usize, p: &[u8]) -> bool {
     true
 }
 
-/// `p` occurs in `k` at `i` as `Component` (`whole`) or `ComponentPrefix`
-/// asks (see `seg_hit_l`).
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(i@ + p@.len() <= k@.len()))]
 #[cfg_attr(creusot, ensures(result == seg_hit_l(p@, k@, i@, whole)))]
@@ -1207,8 +944,6 @@ fn seg_hit(k: &[u8], p: &[u8], i: usize, whole: bool) -> bool {
     starts && eq_at(k, i, p) && (!whole || ends)
 }
 
-/// `p` occurs somewhere in `k` as `Component` (`whole`) or
-/// `ComponentPrefix` asks (see `component_l`).
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == component_l(p@, k@, whole)))]
 fn component(k: &[u8], p: &[u8], whole: bool) -> bool {
@@ -1236,7 +971,6 @@ fn component(k: &[u8], p: &[u8], whole: bool) -> bool {
     hit
 }
 
-/// `pat` matches a word with the view `w`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == pat_match_view(*pat, w.tilde, w.norm@, w.key@, w.more)))]
 fn pat_match(pat: &Pat, w: &PathView) -> bool {
@@ -1267,7 +1001,6 @@ fn pat_match(pat: &Pat, w: &PathView) -> bool {
     }
 }
 
-/// Some pattern of `targets` matches `w`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == some_pat_matches(targets@, w.parts@)))]
 fn any_pat_matches(targets: &[Pat], w: &Word) -> bool {
@@ -1286,7 +1019,6 @@ fn any_pat_matches(targets: &[Pat], w: &Word) -> bool {
     false
 }
 
-/// An owned copy of `b[off..]`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(off@ <= b@.len()))]
 #[cfg_attr(creusot, ensures(result@ == b@.subsequence(off@, b@.len())))]
@@ -1307,9 +1039,6 @@ fn suffix_from(b: &[u8], off: usize) -> Vec<u8> {
     out
 }
 
-/// The view of the inline value `b[off..]` of an option word: no `~`, nothing
-/// opaque, and the key is the folded, normalized lead like a literal path
-/// word's.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(off@ <= b@.len()))]
 #[cfg_attr(creusot, ensures(!result.tilde && !result.more))]
@@ -1332,8 +1061,6 @@ fn inline_view(b: &[u8], off: usize) -> PathView {
     }
 }
 
-/// Some pattern of `targets` matches the inline value at `off` of the option
-/// word `w`; true when the value cannot be read (see `inline_bad`).
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == inline_path_hit(targets@, w.parts@, off@)))]
 fn inline_hit(targets: &[Pat], w: &Word, off: usize) -> bool {
@@ -1357,7 +1084,6 @@ fn inline_hit(targets: &[Pat], w: &Word, off: usize) -> bool {
     false
 }
 
-/// The targets hit the parse `slots` of `ws[start..]`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(start@ + slots@.len() == ws@.len()))]
 #[cfg_attr(creusot, ensures(result == targets_hit(targets@, ws@, start@, slots_l(slots@))))]
@@ -1394,7 +1120,6 @@ fn targets_hit_p(targets: &[Pat], ws: &[Word], start: usize, slots: &[Slot]) -> 
     false
 }
 
-/// The rule's option name `n` overlaps the grammar option `o`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == name_overlaps(*n, *o)))]
 fn overlaps(n: &OptName, o: &Opt) -> bool {
@@ -1405,7 +1130,6 @@ fn overlaps(n: &OptName, o: &Opt) -> bool {
     }
 }
 
-/// Some option in `seen` (indices into `gopts`) overlaps `n`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == exists<u> 0 <= u && u < seen@.len()
     && seen@[u]@ < gopts@.len() && name_overlaps(*n, gopts@[seen@[u]@])))]
@@ -1425,7 +1149,6 @@ fn opt_seen(n: &OptName, gopts: &[Opt], seen: &[usize]) -> bool {
     false
 }
 
-/// Some name of the alias set overlaps an option in `seen`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == alts_seen_l(alts.names@, gopts@, ints(seen@))))]
 fn alts_seen(alts: &OptAlts, gopts: &[Opt], seen: &[usize]) -> bool {
@@ -1445,7 +1168,6 @@ fn alts_seen(alts: &OptAlts, gopts: &[Opt], seen: &[usize]) -> bool {
     false
 }
 
-/// Every entry of the rule has a name that overlaps an option in `seen`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == opts_hit(ropts@, gopts@, ints(seen@))))]
 fn opts_present(ropts: &[OptAlts], gopts: &[Opt], seen: &[usize]) -> bool {
@@ -1463,8 +1185,6 @@ fn opts_present(ropts: &[OptAlts], gopts: &[Opt], seen: &[usize]) -> bool {
     true
 }
 
-/// `rule` hits the command with words `ws` read as the parse `p` of
-/// `ws[start..]` by a grammar with options `gopts`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(start@ + p.slots@.len() == ws@.len()))]
 #[cfg_attr(creusot, ensures(result
@@ -1489,7 +1209,6 @@ fn rule_hits(
     }
 }
 
-/// `b` has a `..` segment.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == has_dotdot_l(b@)))]
 fn has_dotdot(b: &[u8]) -> bool {
@@ -1512,7 +1231,6 @@ fn has_dotdot(b: &[u8]) -> bool {
     false
 }
 
-/// `b` has a byte that is not ASCII.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == has_nonascii_l(b@)))]
 pub(crate) fn has_nonascii(b: &[u8]) -> bool {
@@ -1529,7 +1247,6 @@ pub(crate) fn has_nonascii(b: &[u8]) -> bool {
     false
 }
 
-/// The path check of one path word, or `None` when it passes.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures((result != None) == word_path_fails(w.parts@, cwd)))]
 fn word_path_check(w: &Word, cwd: bool) -> Option<UnknownKind> {
@@ -1549,9 +1266,6 @@ fn word_path_check(w: &Word, cwd: bool) -> Option<UnknownKind> {
     None
 }
 
-/// The path check of the inline value at `off` of the option word `w`, or
-/// `None` when it passes. A value that cannot be read (see `inline_bad`) is
-/// `PathOpaque`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures((result != None) == inline_path_fails(w.parts@, off@, cwd)))]
 fn inline_path_check(w: &Word, off: usize, cwd: bool) -> Option<UnknownKind> {
@@ -1572,8 +1286,6 @@ fn inline_path_check(w: &Word, off: usize, cwd: bool) -> Option<UnknownKind> {
     None
 }
 
-/// The first failed path check of the parse `slots` of `ws[start..]`: its
-/// kind and word.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(start@ + slots@.len() == ws@.len()))]
 #[cfg_attr(creusot, ensures(match result {
@@ -1615,7 +1327,6 @@ fn path_check(
     None
 }
 
-/// `at` with word index `w`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result.item == at.item && result.link == at.link
     && result.cmd == at.cmd && result.word == Some(w)))]
@@ -1628,15 +1339,12 @@ fn word_at(at: Addr, w: usize) -> Addr {
     }
 }
 
-/// What the scan has found: the first Block reason, the first Ask-level
-/// reason, and whether a working-directory change was seen.
 pub(crate) struct Scan {
     pub(crate) block: Option<Reason>,
     pub(crate) ask: Option<Reason>,
     pub(crate) cwd: bool,
 }
 
-/// `st` is the scan state just before position `(i, k, c)`.
 #[cfg(creusot)]
 #[logic]
 fn scan_at(st: Scan, cat: Catalog, rules: Seq<Rule>, sc: Script, i: Int, k: Int, c: Int) -> bool {
@@ -1645,8 +1353,6 @@ fn scan_at(st: Scan, cat: Catalog, rules: Seq<Rule>, sc: Script, i: Int, k: Int,
         && st.cwd == cwd_upto(cat, sc, i, k, c)
 }
 
-/// Scans one simple command at `at`. `piped`: it is not the first of its
-/// pipeline; `cwd`: an earlier command changed the working directory.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures((result.block != None) == exists<r> 0 <= r && r < rules@.len()
     && rules@[r].outcome == Outcome::Block && sel_hit(cat.rows@, rules@[r], s.words@, piped)))]
@@ -1722,7 +1428,6 @@ pub(crate) fn scan_simple(
     }
 }
 
-/// Scans the pipeline at item `i`, link `link`, carrying the state `st`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(i@ < sc.items@.len() && link@ <= sc.items@[i@].rest@.len()))]
 #[cfg_attr(creusot, requires(scan_at(st, *cat, rules@, *sc, i@, link@, 0)))]
@@ -1773,11 +1478,6 @@ fn scan_pipeline(
 
 /// Decides a script against a catalog and rules (theorem T3): the verdict's
 /// decision is `decision_of`, and every arm returns the script unchanged.
-///
-/// Block carries the first Block rule hit in address order. Ask carries the
-/// first Ask-level reason in address order (an uncovered command's reason,
-/// then a failed path check, then an Ask rule hit). Allow carries an
-/// [`Allowed`] built from the witness of `classify_script(cat, ..)`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(verdict_decision(result) == decision_of(*cat, rules@, sc)))]
 #[cfg_attr(creusot, ensures(verdict_script(result) == sc))]
@@ -1871,7 +1571,6 @@ mod tests {
         Row::new(key(segs), g, RunsCode::No, cwd).expect("valid key")
     }
 
-    /// GNU style: options anywhere, `--` ends them, any number of operands.
     fn gnu(opts: Vec<Opt>, rest: Role) -> Grammar {
         Grammar::new(
             opts,
@@ -1987,7 +1686,6 @@ mod tests {
         Pipeline::new(cmds).expect("non-empty")
     }
 
-    /// Each command is its own and-or list: `a; b; ...`.
     fn seq(cmds: Vec<Simple>) -> Script {
         Script::new(
             cmds.into_iter()
@@ -2049,7 +1747,6 @@ mod tests {
 
     #[test]
     fn canonical_view_merges_lits() {
-        // `rm -rf '/'""`
         let target = word(vec![lit("/"), lit("")]);
         let rm = simple(vec![word(vec![lit("rm")]), word(vec![lit("-rf")]), target]);
         check(seq(vec![rm]), Decision::Block);
@@ -2065,10 +1762,7 @@ mod tests {
             words.push(word(vec![Part::Opaque(Opaque::Tilde), lit("/x")]));
             seq(vec![simple(words)])
         };
-        // `rm -r -- ~/x`
         check(rm(true), Decision::Block);
-        // `rm -r ~/x`: argv reads a word starting with `~` in option position
-        // as opaque, so the command is uncovered: Ask, not Block.
         check(rm(false), Decision::Ask);
     }
 
@@ -2079,7 +1773,6 @@ mod tests {
 
     #[test]
     fn opaque_path_is_ask() {
-        // `rm "$X"` and `rm -- "$X"`
         let var = || word(vec![Part::Opaque(Opaque::Var(bytes("X")))]);
         check(
             seq(vec![simple(vec![word(vec![lit("rm")]), var()])]),
@@ -2097,7 +1790,6 @@ mod tests {
 
     #[test]
     fn relative_path_after_cd_is_ask() {
-        // `cd / && rm -rf usr`
         let sc = Script::new(vec![AndOr::new(
             pipe(vec![cmd(&["cd", "/"])]),
             vec![Link::new(
@@ -2106,7 +1798,6 @@ mod tests {
             )],
         )]);
         check(sc, Decision::Ask);
-        // Without the cd, the same rm is Allow.
         check(seq(vec![cmd(&["rm", "-rf", "usr"])]), Decision::Allow);
     }
 
@@ -2118,10 +1809,8 @@ mod tests {
                 vec![Link::new(conn, pipe(vec![cmd(then)]))],
             )])
         };
-        // `git` alone, and with an inert operand, is Allow.
         check(seq(vec![cmd(&["git"])]), Decision::Allow);
         check(seq(vec![cmd(&["git", "status"])]), Decision::Allow);
-        // After a cd, absolute or relative, it is Ask with or without words.
         check(
             after(Connector::And, &["cd", "/x"], &["git"]),
             Decision::Ask,
@@ -2131,12 +1820,10 @@ mod tests {
             Decision::Ask,
         );
         check(seq(vec![cmd(&["cd", "/x"]), cmd(&["git"])]), Decision::Ask);
-        // A cd later in the script does not reach back.
         check(
             seq(vec![cmd(&["git"]), cmd(&["cd", "/x"])]),
             Decision::Allow,
         );
-        // A row that keeps the cwd and has no path word stays Allow.
         check(
             after(Connector::And, &["cd", "/x"], &["echo", "hi"]),
             Decision::Allow,
@@ -2145,7 +1832,6 @@ mod tests {
             after(Connector::And, &["cd", "/x"], &["ls"]),
             Decision::Allow,
         );
-        // In a pipeline after a cd it is Ask too.
         let piped = Script::new(vec![AndOr::new(
             pipe(vec![cmd(&["cd", "/x"]), cmd(&["git"])]),
             Vec::new(),
@@ -2155,19 +1841,16 @@ mod tests {
 
     #[test]
     fn pipe_into_rule() {
-        // `curl x | sh`
         let sc = Script::new(vec![AndOr::new(
             pipe(vec![cmd(&["curl", "x"]), cmd(&["sh"])]),
             Vec::new(),
         )]);
         check(sc, Decision::Block);
-        // `sh` first in its pipeline does not read a pipe.
         check(seq(vec![cmd(&["sh"])]), Decision::Allow);
     }
 
     #[test]
     fn pipeline_without_rules_is_allow() {
-        // `echo a | cat`
         let sc = Script::new(vec![AndOr::new(
             pipe(vec![cmd(&["echo", "a"]), cmd(&["cat"])]),
             Vec::new(),
@@ -2215,7 +1898,6 @@ mod tests {
         }
     }
 
-    /// `rm -r -- <target>`
     fn rm_r_dashdash(target: Word) -> Script {
         seq(vec![simple(vec![
             word(vec![lit("rm")]),
@@ -2239,7 +1921,6 @@ mod tests {
 
     #[test]
     fn bare_tilde_hits_a_tilde_prefix_target() {
-        // `rm -r -- ~` under `[Tilde, Lit("/")]` Prefix.
         check(rm_r_dashdash(tilde_word("")), Decision::Block);
         check(rm_r_dashdash(tilde_word("/.")), Decision::Block);
         check(rm_r_dashdash(tilde_word("//")), Decision::Block);
@@ -2247,7 +1928,6 @@ mod tests {
 
     #[test]
     fn bare_tilde_pattern_is_home() {
-        // `[Tilde]` Exact vs `rm -r -- ~/` and `rm -r -- ~`.
         let home = Pat::new(vec![Part::Opaque(Opaque::Tilde)], PatKind::Exact).expect("non-empty");
         let r = [block_rule(
             "rm",
@@ -2261,7 +1941,6 @@ mod tests {
 
     #[test]
     fn patterns_are_normalized() {
-        // `/etc/` Exact vs `rm -r /etc/` and `rm -r /etc`.
         let etc = Pat::new(vec![lit("/etc/")], PatKind::Exact).expect("non-empty");
         let r = [block_rule(
             "rm",
@@ -2288,7 +1967,6 @@ mod tests {
         check_with(&[], seq(vec![cmd(&["rm", "-r", "x"])]), Decision::Allow);
     }
 
-    /// The test catalog plus `cp [-t DIR] [--opt[=DIR]] path...`.
     fn catalog_with_cp() -> Catalog {
         let mut cat = catalog();
         let t = Opt::new(
@@ -2305,21 +1983,18 @@ mod tests {
     #[test]
     fn inline_value_tilde_is_literal() {
         let cat = catalog_with_cp();
-        // In `-t~/x` the `~` is a literal byte of the option word.
         check_in(
             &cat,
             &[],
             seq(vec![cmd(&["cp", "-t~/x", "a"])]),
             Decision::Allow,
         );
-        // It is a relative path, so it fails after a `cd`.
         check_in(
             &cat,
             &[],
             seq(vec![cmd(&["cd", "/"]), cmd(&["cp", "-t~/x", "/a"])]),
             Decision::Ask,
         );
-        // A `[Tilde]` Prefix target does not hit it, but hits a `~` word.
         let home = Pat::new(vec![Part::Opaque(Opaque::Tilde)], PatKind::Prefix).expect("non-empty");
         let r = [block_rule("cp", Vec::new(), vec![home])];
         check_in(
@@ -2330,7 +2005,6 @@ mod tests {
         );
         let tilde_operand = simple(vec![
             word(vec![lit("cp")]),
-            // After `--`: a `~` word in option position would be opaque.
             word(vec![lit("--")]),
             tilde_word("/x"),
             word(vec![lit("a")]),
@@ -2342,9 +2016,7 @@ mod tests {
     fn unreadable_inline_values_fail_closed() {
         let pat = Pat::new(vec![lit("/etc")], PatKind::Exact).expect("non-empty");
         let targets = [pat];
-        // `-t$X` with the offset inside the literal prefix: the word is opaque.
         let opaque = word(vec![lit("-t"), Part::Opaque(Opaque::Var(bytes("X")))]);
-        // `-t/x` with an offset far outside the word.
         let literal = word(vec![lit("-t/x")]);
         for (w, off) in [(&opaque, 2), (&literal, 99)] {
             assert!(inline_hit(&targets, w, off));
@@ -2357,7 +2029,6 @@ mod tests {
                 Some(UnknownKind::PathOpaque)
             );
         }
-        // A readable value is not a hit here.
         assert!(!inline_hit(&targets, &literal, 2));
         assert_eq!(inline_path_check(&literal, 2, false), None);
     }
@@ -2368,7 +2039,6 @@ mod tests {
         let etc = Pat::new(vec![lit("/etc")], PatKind::Prefix).expect("non-empty");
         let r = [block_rule("cp", Vec::new(), vec![etc])];
         let cp = |w: &str, want| check_in(&cat, &r, seq(vec![cmd(&["cp", w, "a"])]), want);
-        // The offset follows the `-r` flag: the value is `/etc/x`, not `rt/etc/x`.
         cp("-rt/etc/x", Decision::Block);
         cp("-rt/tmp/x", Decision::Allow);
     }
@@ -2381,8 +2051,6 @@ mod tests {
         Pat::new(parts, kind).expect("non-empty")
     }
 
-    /// `rm <path>` (or `rm -- ~<rest>` for a `~` path) under one Block rule
-    /// with the single target `p`.
     fn rm_hits(p: &Pat, path: &str) -> bool {
         let r = [block_rule("rm", Vec::new(), vec![p.clone()])];
         let sc = match path.strip_prefix('~') {
@@ -2438,7 +2106,6 @@ mod tests {
         for w in [".env", "x.env.local", "sub/a.env.x"] {
             assert!(!rm_hits(&env, w), "{w}");
         }
-        // An option's inline path value is matched the same way.
         let cat = catalog_with_cp();
         let r = [block_rule("cp", Vec::new(), vec![ssh])];
         let cp = |w: &str, want| check_in(&cat, &r, seq(vec![cmd(&["cp", w, "a"])]), want);
@@ -2449,7 +2116,6 @@ mod tests {
 
     #[test]
     fn component_edges() {
-        // An empty pattern occurs at the start of every key.
         assert!(component(b"", b"", true));
         assert!(component(b"x", b"", false));
         assert!(!component(b"x", b"", true));
@@ -2476,7 +2142,6 @@ mod tests {
         for w in [".github", ".gitignore", "x/.git", "."] {
             assert!(!rm_hits(&git, w), "{w}");
         }
-        // `.`, `./`, `././` and `.//` share the key `.`.
         let dot = pat(".", PatKind::Exact);
         for w in [".", "./", "././", ".//"] {
             assert!(rm_hits(&dot, w), "{w}");
@@ -2492,7 +2157,6 @@ mod tests {
         }
         assert!(!rm_hits(&etc, "/etcfoo"));
         assert!(!rm_hits(&etc, "/et"));
-        // `Prefix` stays a byte prefix.
         assert!(rm_hits(&pat("/etc", PatKind::Prefix), "/etcfoo"));
         assert!(rm_hits(&pat(".git", PatKind::Prefix), ".github"));
         assert!(rm_hits(&pat("^", PatKind::Prefix), "^foo"));
@@ -2524,7 +2188,6 @@ mod tests {
         assert!(rm_hits(&pat("/etc", PatKind::Exact), "/ETC/"));
         assert!(rm_hits(&pat("~/.ssh", PatKind::Prefix), "~/.SSH"));
         assert!(rm_hits(&pat(".git", PatKind::Under), "./.GIT/hooks"));
-        // The pattern side is folded too.
         assert!(rm_hits(&pat("/ETC", PatKind::Under), "/etc/x"));
         assert!(!rm_hits(&pat("/etc", PatKind::Under), "/ETCFOO"));
     }
@@ -2536,7 +2199,6 @@ mod tests {
             Vec::new(),
             vec![pat("~/.ssh", PatKind::Prefix)],
         )];
-        // `rm -- ~/.ſſh/id_rsa`: the long s is 0xC5 0xBF.
         let sc = rm_r_dashdash(tilde_word("/.\u{17F}\u{17F}h/id_rsa"));
         check_with(&r, sc, Decision::Ask);
         check_with(&[], seq(vec![cmd(&["cat", "\u{65E5}.txt"])]), Decision::Ask);
@@ -2570,15 +2232,12 @@ mod tests {
     fn inline_path_value_is_checked_like_a_path_word() {
         let cat = catalog_with_cp();
         let ok = |w: &str, want| check_in(&cat, &[], seq(vec![cmd(&["cp", w, "a"])]), want);
-        // A clean absolute or relative inline value passes, as `-t /x` does.
         ok("--target-directory=/x", Decision::Allow);
         ok("-t/x", Decision::Allow);
         ok("--target-directory=x", Decision::Allow);
-        // A `..` segment in the inline value is Ask.
         ok("--target-directory=../x", Decision::Ask);
         ok("-t../x", Decision::Ask);
         ok("--opt=a/../x", Decision::Ask);
-        // `cp -t /x a` still passes.
         check_in(
             &cat,
             &[],
@@ -2590,7 +2249,6 @@ mod tests {
     #[test]
     fn relative_inline_value_after_cd_is_ask() {
         let cat = catalog_with_cp();
-        // `cd /; cp <w> /a`: the operand is absolute, so only `w` decides.
         let after_cd = |w: &str, want| {
             check_in(
                 &cat,
@@ -2612,10 +2270,8 @@ mod tests {
         let cp = |w: &str, want| check_in(&cat, &[], seq(vec![cmd(&["cp", w, "a"])]), want);
         cp("--opt=x", Decision::Allow);
         cp("--opt=../x", Decision::Ask);
-        // An empty inline value is an empty relative path: no `..`, no cd.
         cp("--opt=", Decision::Allow);
         cp("--target-directory=", Decision::Allow);
-        // Without an inline value, there is no path slot at all.
         cp("--opt", Decision::Allow);
     }
 
@@ -2627,11 +2283,9 @@ mod tests {
         let cp = |w: &str, want| check_in(&cat, &r, seq(vec![cmd(&["cp", w, "a"])]), want);
         cp("-t/etc/x", Decision::Block);
         cp("--target-directory=/etc/x", Decision::Block);
-        // The inline value is normalized like a path word.
         cp("-t/etc/./x", Decision::Block);
         cp("-t//etc", Decision::Block);
         cp("-t/tmp/x", Decision::Allow);
-        // An empty inline value is not a hit.
         cp("--target-directory=", Decision::Allow);
     }
 
@@ -2656,24 +2310,20 @@ mod tests {
 
     #[test]
     fn relative_path_after_cd_across_connectors() {
-        // `cd /; rm usr`
         check(
             seq(vec![cmd(&["cd", "/"]), cmd(&["rm", "usr"])]),
             Decision::Ask,
         );
-        // `cd / || rm usr`
         let or = Script::new(vec![AndOr::new(
             pipe(vec![cmd(&["cd", "/"])]),
             vec![Link::new(Connector::Or, pipe(vec![cmd(&["rm", "usr"])]))],
         )]);
         check(or, Decision::Ask);
-        // `cd / | rm usr`
         let piped = Script::new(vec![AndOr::new(
             pipe(vec![cmd(&["cd", "/"]), cmd(&["rm", "usr"])]),
             Vec::new(),
         )]);
         check(piped, Decision::Ask);
-        // `rm usr; cd /`: the cd comes after.
         check(
             seq(vec![cmd(&["rm", "usr"]), cmd(&["cd", "/"])]),
             Decision::Allow,
@@ -2682,7 +2332,6 @@ mod tests {
 
     #[test]
     fn tilde_dotdot_is_ask() {
-        // `rm -- ~/../x`
         let sc = seq(vec![simple(vec![
             word(vec![lit("rm")]),
             word(vec![lit("--")]),
@@ -2693,7 +2342,6 @@ mod tests {
 
     #[test]
     fn alias_set_hits_any_spelling_the_catalog_lists_separately() {
-        // The catalog lists `-r`, `-R` and `--recursive` as three options.
         let rm = row(
             &["rm"],
             gnu(
@@ -2794,7 +2442,6 @@ mod tests {
             ),
             Cwd::Keeps,
         );
-        // The rule names only `--recursive`, so it overlaps `both` alone.
         let r = [block_rule(
             "rm",
             vec![one(OptName::Long(long("recursive")))],

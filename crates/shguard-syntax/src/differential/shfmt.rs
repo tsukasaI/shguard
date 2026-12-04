@@ -2,9 +2,8 @@
 //!
 //! The numeric `Op` codes are mvdan/sh's `syntax.BinCmdOperator` and
 //! `syntax.RedirOperator` values. They were found by running the pinned
-//! shfmt on fixtures and reading the `Op` field of the JSON: `a && b` gives
-//! 11, `a || b` 12, `a | b` 13 (and `a |& b` 14), `a >f` 63 (`a >>f` is 64)
-//! and `a 2>&1` 68. Any other code is a disagreement.
+//! shfmt on fixtures and reading the `Op` field of the JSON. Any other code is
+//! a disagreement.
 
 use super::{
     AndOrS, CPart, Conn, Shape, SimpleS, canon, corpus, fd_digits, is_name, redir_dev_null,
@@ -14,15 +13,10 @@ use serde_json::Value;
 use shguard_kernel::ast::Redir;
 use std::path::Path;
 
-/// `a && b`
 const OP_AND: u64 = 11;
-/// `a || b`
 const OP_OR: u64 = 12;
-/// `a | b`
 const OP_PIPE: u64 = 13;
-/// `>file`
 const OP_REDIR_OUT: u64 = 63;
-/// `>&N`
 const OP_DUP_OUT: u64 = 68;
 
 fn str_field<'a>(node: &'a Value, key: &str) -> Option<&'a str> {
@@ -85,8 +79,7 @@ fn double_quoted(node: &Value, out: &mut Vec<CPart>) -> Result<(), String> {
     Ok(())
 }
 
-/// An unquoted literal. mvdan/sh keeps a tilde in the literal, so a leading
-/// `~` followed by the end of the word or by `/` becomes `Tilde` here.
+/// mvdan/sh keeps a tilde in the literal.
 fn unquoted_lit(raw: &str, first: bool, last: bool, out: &mut Vec<CPart>) {
     let bytes = raw.as_bytes();
     if first && let Some(rest) = bytes.strip_prefix(b"~") {
@@ -200,10 +193,6 @@ fn cmd_of(stmt: &Value) -> Result<&Value, String> {
         .ok_or_else(|| "statement without Cmd".to_string())
 }
 
-/// Whether an unquoted `~` follows an unquoted `=` or `:` in `parts`, where
-/// bash expands it outside POSIX mode. The first `skip` bytes of the first
-/// part are not scanned; `sep` says whether the scan starts right after an
-/// `=` or `:`. A quoted part resets `sep`.
 fn tilde_after_sep(parts: &[Value], skip: usize, mut sep: bool) -> bool {
     for (index, part) in parts.iter().enumerate() {
         if str_field(part, "Type") != Some("Lit") {
@@ -229,9 +218,8 @@ fn tilde_after_sep(parts: &[Value], skip: usize, mut sep: bool) -> bool {
     false
 }
 
-/// Whether an assignment-shaped word (`NAME=` or `NAME+=` at the start) has
-/// an unquoted `~` after an unquoted `=` or `:`. Written here, not borrowed
-/// from the lexer, so the oracle stays independent of it.
+/// Written here, not borrowed from the lexer, so the oracle stays independent
+/// of it.
 fn assignment_tilde(parts: &[Value]) -> bool {
     let Some(first) = parts.first() else {
         return false;
@@ -249,15 +237,13 @@ fn assignment_tilde(parts: &[Value]) -> bool {
     if !is_name(raw.get(..name_len).unwrap_or(&[])) || !after_name.starts_with(b"=") {
         return false;
     }
-    // Scan what follows the first `=`.
     let value_start = name_len + (rest.len() - after_name.len()) + 1;
     tilde_after_sep(parts, value_start, true)
 }
 
-/// The words of a `DeclClause` (`export`, `declare`, `local`, `readonly`,
-/// `typeset`): the builtin name, then each argument. mvdan/sh parses the
-/// arguments as assignments; inside the accepted subset the argv bash builds
-/// equals the plain words, so each one maps back to its text.
+/// mvdan/sh parses the arguments as assignments; inside the accepted subset
+/// the argv bash builds equals the plain words, so each one maps back to its
+/// text.
 fn decl_words(cmd: &Value) -> Result<Vec<Vec<CPart>>, String> {
     only_keys(
         cmd,
@@ -297,7 +283,6 @@ fn decl_words(cmd: &Value) -> Result<Vec<Vec<CPart>>, String> {
             }
         }
         if is_true(arg, "Naked") {
-            // A flag or a bare name: exactly one of Value and Name.
             match (name, value) {
                 (None, Some(value)) => words.push(value),
                 (Some(name), None) => {
@@ -378,7 +363,6 @@ fn binary(stmt: &Value) -> Result<Option<(u64, &Value, &Value)>, String> {
     Ok(Some((op, x, y)))
 }
 
-/// The commands of a pipeline tree, left to right.
 fn pipeline(stmt: &Value, out: &mut Vec<SimpleS>) -> Result<(), String> {
     check_plain_stmt(stmt)?;
     match binary(stmt)? {
@@ -394,8 +378,6 @@ fn pipeline(stmt: &Value, out: &mut Vec<SimpleS>) -> Result<(), String> {
     }
 }
 
-/// The pipelines of an and-or tree, left to right, each with the connector
-/// that precedes it (`None` for the first).
 fn and_or(stmt: &Value, out: &mut Vec<(Option<Conn>, Vec<SimpleS>)>) -> Result<(), String> {
     check_plain_stmt(stmt)?;
     match binary(stmt)? {

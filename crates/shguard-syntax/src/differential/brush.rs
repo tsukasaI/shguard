@@ -1,11 +1,8 @@
 //! Oracle 1: `brush-parser` 0.4.0.
 //!
-//! Entry points: `Parser::new(reader, &options()).parse_program()` for the
-//! command structure, and `brush_parser::word::parse` for the value of each
-//! word. The options are the defaults (bash mode: not POSIX, not `sh`;
-//! tilde expansion at the start of a word and not after a colon) with
-//! extended globbing off, because non-interactive bash starts with `extglob`
-//! off.
+//! The options are the defaults (bash mode: not POSIX, not `sh`; tilde
+//! expansion at the start of a word and not after a colon) with extended
+//! globbing off, because non-interactive bash starts with `extglob` off.
 
 use super::{
     AndOrS, CPart, Conn, Shape, SimpleS, canon, corpus, fd_digits, is_name, redir_dev_null,
@@ -27,8 +24,6 @@ fn options() -> ParserOptions {
     }
 }
 
-/// Text from an `EscapeSequence` piece: `\c` gives `c`, backslash-newline
-/// gives nothing.
 fn escape_unquoted(raw: &str) -> Result<Vec<u8>, String> {
     let mut chars = raw.chars();
     match (chars.next(), chars.next(), chars.next()) {
@@ -38,8 +33,6 @@ fn escape_unquoted(raw: &str) -> Result<Vec<u8>, String> {
     }
 }
 
-/// Inside double quotes only `\$`, `` \` ``, `\"` and `\\` lose the
-/// backslash, and backslash-newline disappears.
 fn escape_double(raw: &str) -> Result<Vec<u8>, String> {
     let mut chars = raw.chars();
     match (chars.next(), chars.next(), chars.next()) {
@@ -83,7 +76,6 @@ fn map_piece(node: &WordPiece, in_double: bool, out: &mut Vec<CPart>) -> Result<
         }
         WordPiece::TildeExpansion(TildeExpr::Home) if !in_double => out.push(CPart::Tilde),
         WordPiece::ParameterExpansion(expr) if in_double => out.push(parameter(expr)?),
-        // An unquoted expansion is outside the subset.
         WordPiece::ParameterExpansion(_)
         | WordPiece::AnsiCQuotedText(_)
         | WordPiece::DoubleQuotedSequence(_)
@@ -110,9 +102,8 @@ fn word(word: &Word) -> Result<Vec<CPart>, String> {
 
 /// Parses the value of an assignment-shaped argument (the text after the
 /// `=`, as brush-parser splits it) with tilde expansion at the start and
-/// after colons, and fails if any tilde expansion comes out. brush-parser
-/// itself never expands a tilde after `=`, so the split is what makes this
-/// check see `a=~/x`.
+/// after colons. brush-parser itself never expands a tilde after `=`, so the
+/// split is what makes this check see `a=~/x`.
 fn assignment_has_no_tilde(assignment: &Assignment) -> Result<(), String> {
     let AssignmentValue::Scalar(value) = &assignment.value else {
         return Err(format!("array assignment {assignment:?}"));

@@ -1,9 +1,5 @@
-//! The serde shapes of the catalog TOML. They only describe the file; the
-//! loader turns them into kernel values.
-
 use serde::Deserialize;
 
-/// One catalog file.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct FileDto {
@@ -15,8 +11,6 @@ pub(super) struct FileDto {
     pub(super) hint: Vec<HintDto>,
 }
 
-/// The user config: `ask_outcome`, `decision_log`, plus rows and rules in
-/// the catalog schema.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ConfigDto {
@@ -32,7 +26,6 @@ pub(super) struct ConfigDto {
     pub(super) hint: Vec<HintDto>,
 }
 
-/// The `[sandbox]` table: its presence turns the relaxed mode on.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SandboxDto {
@@ -98,8 +91,8 @@ pub(super) struct OptDto {
     pub(super) value: ValueDto,
 }
 
-/// A row. `source` is optional here so that a missing one is its own
-/// load error rather than a serde error.
+/// `source` is optional so that a missing one is its own load error rather
+/// than a serde error.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RowDto {
@@ -173,8 +166,7 @@ pub(super) struct RuleDto {
     pub(super) reason: Option<String>,
 }
 
-/// Text added to the reason of an Unknown command under `key`. It changes
-/// no decision.
+/// A hint changes no decision.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct HintDto {

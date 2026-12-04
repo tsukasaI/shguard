@@ -1,5 +1,4 @@
-//! Tests of the catalog loader: one rejection per check, the shape of a valid
-//! load, end-to-end decisions, and the `check` subcommand.
+//! Tests of the catalog loader.
 
 #[expect(
     dead_code,
@@ -486,35 +485,30 @@ fn denylisted_head() {
         let ok = row(&format!("\"{head}\""), "runs_code = true");
         assert!(checked_warnings(&ok).is_empty(), "{head}");
     }
-    // Only `w` alone or before a digit is denylisted.
     for head in ["pythonwx", "pythonic"] {
         assert!(
             checked_warnings(&row(&format!("\"{head}\""), "")).is_empty(),
             "{head}"
         );
     }
-    // A versioned interpreter needs a digit right after its name.
     for head in ["perlx", "phpize", "rubygems"] {
         assert!(
             checked_warnings(&row(&format!("\"{head}\""), "")).is_empty(),
             "{head}"
         );
     }
-    // A hyphen after a versioned interpreter's name must be followed by a digit.
     for head in ["php-config", "perl-rename", "ruby-build"] {
         assert!(
             checked_warnings(&row(&format!("\"{head}\""), "")).is_empty(),
             "{head}"
         );
     }
-    // A hyphen after pythonw, and a longer word after wish, must not be a version.
     for head in ["pythonw-x", "wishful"] {
         assert!(
             checked_warnings(&row(&format!("\"{head}\""), "")).is_empty(),
             "{head}"
         );
     }
-    // A bare hyphen with no digit after it is not a version either.
     for head in ["wish-x", "pythonw-"] {
         assert!(
             checked_warnings(&row(&format!("\"{head}\""), "")).is_empty(),
@@ -523,7 +517,6 @@ fn denylisted_head() {
     }
 }
 
-/// The warnings of a catalog that must load.
 fn checked_warnings(text: &str) -> Vec<shguard::catalog::LoadWarning> {
     let sources = [Source {
         origin: Origin::User,
@@ -546,7 +539,6 @@ fn the_embedded_catalog_loads_without_warnings() {
 
 #[test]
 fn a_path_head_is_a_load_error() {
-    // A path head would skip the head checks a bare name gets.
     for head in ["/bin/bash", "/opt/homebrew/bin/fd", "./fd", "bin/ls"] {
         let t = row(&format!("\"{head}\""), "");
         assert!(
@@ -588,7 +580,6 @@ fn non_ascii_head() {
 
 #[test]
 fn non_ascii_head_check_covers_later_segments() {
-    // A later segment is rejected like a head, with or without `runs_code`.
     for extra in ["", "runs_code = true"] {
         let t = format!(
             "{}{}",
@@ -719,7 +710,6 @@ fn code_option_heads_load_without_their_code_options() {
             "{opt}"
         );
     }
-    // An optional value is read only inline, so it is refused even as code.
     for opt in [
         "short = \"x\"\nvalue = { optional = \"code\" }",
         "short = \"l\"\nvalue = { optional = \"code\" }",
@@ -738,7 +728,7 @@ fn code_option_heads_load_without_their_code_options() {
         errors(&fdfind)[0],
         LoadError::CodeOptionNotCode { .. }
     ));
-    // ASCII case variants of the head are checked too (#1138).
+    // #1138
     for (head, opt) in [
         ("FD", "short = \"x\"\nvalue = { takes = \"inert\" }"),
         ("FdFind", "short = \"x\"\nvalue = { takes = \"inert\" }"),
@@ -764,8 +754,6 @@ fn code_option_heads_load_without_their_code_options() {
     }
     // fd does not take abbreviations.
     assert!(load_one(&fd("long = \"ex\"")).is_ok());
-    // Declared with a `code` value, the option loads and makes the command
-    // an Ask; left out, it is Unknown.
     let l = loaded(&fd(
         "short = \"x\"\nlong = \"exec\"\nvalue = { takes = \"code\" }",
     ));
@@ -779,7 +767,6 @@ fn code_option_heads_load_without_their_code_options() {
     ] {
         assert_eq!(decide(&l, cmd), Decision::Ask, "{cmd}");
     }
-    // A runs_code row may list them freely.
     assert!(
         load_one(&row(
             "\"fd\"",
@@ -877,7 +864,6 @@ fn dead_rule() {
             .iter()
             .any(|e| matches!(e, LoadError::DeadRule { .. }))
     );
-    // A rule whose key extends a row's key is live.
     let live = format!(
         "{}[[rule]]\nid = \"a\"\nkey = [\"git\", \"push\"]\noutcome = \"ask\"\n",
         row("\"git\"", "")
@@ -1041,7 +1027,6 @@ fn targets_must_be_in_normal_form() {
             "{kind}: {errs:?}"
         );
     }
-    // Normal forms load, uppercase included; `under` is a kind.
     for (pat, kind) in [
         ("/", "prefix"),
         ("/", "under"),
@@ -1075,18 +1060,15 @@ fn literal_tilde_target_asks_the_quoted_word_only() {
     };
     let plain = loaded(&with("", "prefix"));
     let literal = loaded(&with(", literal_tilde = true", "prefix"));
-    // Without the field `~` is the shell-expanded home; with it, the byte.
     assert_eq!(decide(&plain, "rm '~/x'"), Decision::Allow);
     assert_eq!(decide(&literal, "rm '~/x'"), Decision::Block);
     assert_eq!(decide(&literal, "rm '~user/x'"), Decision::Block);
     assert_eq!(decide(&literal, "rm '~'"), Decision::Block);
-    // The unquoted home word is not the literal target's business.
     assert_eq!(decide(&plain, "rm -- ~/x"), Decision::Block);
     assert_eq!(decide(&literal, "rm -- ~/x"), Decision::Allow);
     for cmd in ["rm x~", "rm 'a/~/b'", "rm x"] {
         assert_eq!(decide(&literal, cmd), Decision::Allow, "{cmd}");
     }
-    // `~user` is loadable only as a literal; the plain form stays rejected.
     let user = with(", literal_tilde = true", "prefix").replace("pat = \"~\"", "pat = \"~user\"");
     assert_eq!(decide(&loaded(&user), "rm '~user/x'"), Decision::Block);
     let plain_user = with("", "prefix").replace("pat = \"~\"", "pat = \"~user\"");
@@ -1140,7 +1122,6 @@ fn literal_tilde_target_rejects_bad_input() {
             .any(|e| matches!(e, LoadError::TargetHasDollar { .. })),
         "{errs:?}"
     );
-    // A non-boolean value is a TOML error like any other field's.
     let t = format!(
         "{rm}{}",
         rule("targets = [{ pat = \"~\", kind = \"prefix\", literal_tilde = \"yes\" }]")
@@ -1237,7 +1218,6 @@ fn child_of_cwd_sensitive_row_must_be_cwd_sensitive() {
     assert_eq!(decide(&l, "cd /x && git status"), Decision::Ask);
     assert_eq!(decide(&l, "cd /x | git status"), Decision::Ask);
 
-    // Every level is checked against its own parent.
     let mid = row("\"git\", \"remote\"", "cwd_sensitive = true");
     let t = format!("{parent}{mid}{}", row("\"git\", \"remote\", \"show\"", ""));
     assert!(matches!(
@@ -1428,7 +1408,6 @@ fn option_like_key_segment() {
                 .any(|e| matches!(e, LoadError::OptionLikeKey { .. })),
             "{seg}"
         );
-        // Across files, as an embedded row and a user row.
         let errs = load(&[
             Source {
                 origin: Origin::Embedded,
@@ -1449,7 +1428,6 @@ fn option_like_key_segment() {
             "{seg}"
         );
     }
-    // A `runs_code` row may be option-like only as a single option spelling.
     let code = row("\"rm\", \"-rf\"", "runs_code = true");
     assert!(
         errors(&format!("{rm}{code}"))
@@ -1469,7 +1447,6 @@ fn option_like_key_segment() {
     );
     let py_c = row("\"pylang\", \"-c\"", "runs_code = true");
     assert!(load_one(&format!("{py}{py_c}")).is_ok());
-    // Rules: rejected unless the key is that of a `runs_code` row.
     let bad_rule = "[[rule]]\nid = \"r\"\nkey = [\"rm\", \"-rf\"]\noutcome = \"ask\"\n";
     assert!(
         errors(&format!("{rm}{bad_rule}"))
@@ -1482,8 +1459,6 @@ fn option_like_key_segment() {
 
 #[test]
 fn rule_with_only_a_key_hits_every_command_under_it() {
-    // What `[[rule]] key = ["rm"] outcome = "ask"` does: no opts and no
-    // targets means it hits unconditionally, so it can distrust a row.
     let l = loaded(&format!(
         "{}[[rule]]\nid = \"distrust\"\nkey = [\"rm\"]\noutcome = \"ask\"\n",
         row("\"rm\"", "rest = \"path\"\n[[row.opt]]\nshort = \"f\"\n")
@@ -1520,8 +1495,6 @@ fn check_subcommand_status() {
     assert_eq!(run_check(&[&ok]), Some(0));
     assert_eq!(run_check(&[&dup]), Some(1));
     assert_eq!(run_check(&[&dir.path().join("missing.toml")]), Some(1));
-    // `check` with no files, and the bare binary, are covered in
-    // `hook_contract.rs`.
 }
 
 #[test]
@@ -1605,9 +1578,7 @@ fn check_config_loads_like_the_hook() {
     std::fs::write(&dup, row("\"ls\"", "")).unwrap();
     assert_eq!(run_check_config(&[&ok], dir.path()), Some(0));
     assert_eq!(run_check_config(&[&dup], dir.path()), Some(1));
-    // The catalog mode does not accept `ask_outcome`.
     assert_eq!(run_check(&[&ok]), Some(1));
-    // An explicit path must exist.
     assert_eq!(
         run_check_config(&[&dir.path().join("missing.toml")], dir.path()),
         Some(1)
@@ -1617,7 +1588,6 @@ fn check_config_loads_like_the_hook() {
 #[test]
 fn check_config_without_a_path_uses_the_default_location() {
     let home = tempfile::tempdir().unwrap();
-    // No file at the default path: embedded catalog only, as in the hook.
     assert_eq!(run_check_config(&[], home.path()), Some(0));
     let config_dir = home.path().join(".config").join("shguard");
     std::fs::create_dir_all(&config_dir).unwrap();
@@ -1628,8 +1598,6 @@ fn check_config_without_a_path_uses_the_default_location() {
     assert_eq!(run_check_config(&[], home.path()), Some(0));
 }
 
-/// Runs `shguard <args>` with `HOME` and `SHGUARD_CONFIG` set as given
-/// (`None` removes the variable).
 fn run_with_env(
     args: &[&std::ffi::OsStr],
     home: Option<&std::path::Path>,
@@ -1660,29 +1628,23 @@ fn check_usage_and_location_edge_cases() {
     let home = Some(dir.path());
     let check = OsStr::new("check");
     let flag = OsStr::new("--config");
-    // An option-like first argument is not a catalog path.
     assert_eq!(
         run_with_env(&[check, OsStr::new("--config=x")], home, None),
         Some(2)
     );
-    // A relative SHGUARD_CONFIG fails the default-location form.
     assert_eq!(
         run_with_env(&[check, flag], home, Some("rel.toml")),
         Some(1)
     );
-    // No HOME and no SHGUARD_CONFIG: embedded catalog only.
     assert_eq!(run_with_env(&[check, flag], None, None), Some(0));
-    // More than one path is misuse.
     assert_eq!(
         run_with_env(&[check, flag, ok.as_os_str(), ok.as_os_str()], home, None),
         Some(2)
     );
-    // An explicit path does not look at SHGUARD_CONFIG.
     assert_eq!(
         run_with_env(&[check, flag, ok.as_os_str()], home, Some("rel.toml")),
         Some(0)
     );
-    // Catalog mode does not look at SHGUARD_CONFIG either.
     let catalog = dir.path().join("ls.toml");
     std::fs::write(&catalog, row("\"ls\"", "")).unwrap();
     assert_eq!(
@@ -1691,7 +1653,7 @@ fn check_usage_and_location_edge_cases() {
     );
 }
 
-/// #1112: rule reasons and hints.
+/// #1112
 #[test]
 fn reason_and_hint_texts_are_checked() {
     let rm = row("\"rm\"", "rest = \"path\"");
@@ -1775,7 +1737,6 @@ fn reason_and_hint_texts_are_checked() {
             .iter()
             .any(|e| matches!(e, LoadError::DuplicateHint { .. }))
     );
-    // A hint needs no row, and unknown fields are refused.
     assert!(load_one("[[hint]]\nkey = [\"find\"]\ntext = \"t\"\n").is_ok());
     assert!(matches!(
         errors("[[hint]]\nkey = [\"find\"]\ntext = \"t\"\nbogus = 1\n")[0],
@@ -1783,7 +1744,6 @@ fn reason_and_hint_texts_are_checked() {
     ));
 }
 
-/// The "longer than N bytes" message names the real cap.
 #[test]
 fn the_text_cap_message_names_the_cap() {
     let long = "x".repeat(shguard::catalog::TEXT_CAP + 1);
@@ -1795,7 +1755,6 @@ fn the_text_cap_message_names_the_cap() {
     )));
 }
 
-/// Pins presence only: every embedded rule explains itself.
 #[test]
 fn every_embedded_rule_has_a_reason() {
     let loaded = load(shguard::catalog::EMBEDDED)
@@ -1805,8 +1764,6 @@ fn every_embedded_rule_has_a_reason() {
     assert!(loaded.rule_reasons.iter().all(Option::is_some));
 }
 
-/// A user hint replaces the embedded hint with the same key; two hints of
-/// one origin with the same key stay an error.
 #[test]
 fn a_user_hint_replaces_an_embedded_one() {
     let user = "[[hint]]\nkey = [\"find\"]\ntext = \"mine\"\n";
@@ -1821,7 +1778,6 @@ fn a_user_hint_replaces_an_embedded_one() {
     let found: Vec<_> = l.hints.iter().filter(|h| h.key == key).collect();
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].text.as_str(), "mine");
-    // Two user files with the same key are still a duplicate.
     sources.push(Source {
         origin: Origin::User,
         name: "user2.toml",
@@ -1832,7 +1788,6 @@ fn a_user_hint_replaces_an_embedded_one() {
         errs.iter()
             .any(|e| matches!(e, LoadError::DuplicateHint { .. }))
     );
-    // So is one file with the key twice.
     let twice = format!("{user}{user}");
     assert!(
         errors(&twice)
@@ -1920,9 +1875,6 @@ fn a_failed_load_returns_the_warnings_beside_the_errors() {
     );
 }
 
-/// Runs `shguard <args> <path>` on an error-only text and then on the same
-/// path holding the error plus a warned row: both fail, and the second run's
-/// stderr is the first's plus exactly one line.
 fn assert_warnings_beside_errors(args: &[&str]) -> std::io::Result<()> {
     let dir = tempfile::tempdir()?;
     let home = tempfile::tempdir()?;
@@ -2074,7 +2026,6 @@ fn check_config_deny_warnings_uses_the_default_location() {
             .unwrap()
     };
     let home = tempfile::tempdir().unwrap();
-    // No file at the default path: the "embedded catalog only" note is not a warning.
     let out = check(home.path());
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let config_dir = home.path().join(".config").join("shguard");
@@ -2084,8 +2035,6 @@ fn check_config_deny_warnings_uses_the_default_location() {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
 }
 
-/// The README block that holds the `bun` rows, loaded as a user file on top of
-/// the embedded catalog.
 fn readme_recipe_loaded() -> Loaded {
     let readme = include_str!("../../../README.md");
     let Some(block) = readme

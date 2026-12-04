@@ -1,7 +1,3 @@
-//! Helpers shared by the integration tests. Each `tests/*.rs` is its own
-//! crate, so every file includes this module with `mod common;` and uses only
-//! part of it.
-
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
 
@@ -41,7 +37,6 @@ pub fn assert_not_allow(cmds: &[&str]) {
     }
 }
 
-/// Why a coverage check cannot give an answer.
 #[derive(Debug, PartialEq, Eq)]
 pub enum CoverageError {
     BadToml(String),
@@ -78,15 +73,7 @@ fn row_keys(toml_text: &str) -> Result<Vec<Vec<String>>, CoverageError> {
     Ok(keys)
 }
 
-/// The `[[row]]` keys of `toml_text`, space-joined, that no command in `cmds`
-/// is headed by. A command counts for the longest row key that equals its
-/// leading words. Rows named in `exempt` are left out of the result.
-///
-/// # Errors
-///
-/// When the text is not valid TOML or a `[[row]]` has no string-list `key`,
-/// the text has no rows, an exempt key is not a row key, or an exempt key is
-/// covered by a command.
+/// A command counts for the longest row key that equals its leading words.
 pub fn uncovered_row_keys(
     toml_text: &str,
     cmds: &[&str],
@@ -141,9 +128,6 @@ pub fn uncovered_row_keys(
     Ok(missing)
 }
 
-/// Fails unless every `[[row]]` of the embedded catalog file `source`
-/// (e.g. `embedded:core.toml`) has a command in `cmds`, except the `exempt`
-/// keys, which no command may head.
 pub fn assert_rows_covered(source: &str, cmds: &[&str], exempt: &[&[&str]]) {
     let Some(found) = EMBEDDED.iter().find(|s| s.name == source) else {
         panic!("no embedded catalog file is named `{source}`");
@@ -157,7 +141,6 @@ pub fn assert_rows_covered(source: &str, cmds: &[&str], exempt: &[&[&str]]) {
     }
 }
 
-/// The hook input for a Bash call.
 pub fn bash(command: &str) -> Vec<u8> {
     serde_json::json!({ "tool_name": "Bash", "tool_input": { "command": command } })
         .to_string()
@@ -186,7 +169,6 @@ pub fn spawn(mut cmd: Command, stdin: &[u8]) -> Output {
     }
 }
 
-/// The JSON the hook wrote, after checking the status is 0.
 pub fn answer(out: &Output) -> Value {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let v: Value = match serde_json::from_slice(&out.stdout) {

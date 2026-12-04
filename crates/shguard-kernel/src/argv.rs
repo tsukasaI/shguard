@@ -1,36 +1,7 @@
 //! Argv parsing against a catalog [`Grammar`].
 //!
-//! [`parse_argv`] is specified against `argv_spec`, a logic definition that
-//! walks the words left to right (`argv_go`), classifying each word in option
-//! position with `word_l`. The contract is a refinement: the parse equals
-//! the spec's result exactly.
-//!
-//! How the spec reads a word:
-//! - Its literal view is `lit_prefix` (the bytes of the `Lit` parts up to the
-//!   first `Opaque`) and `has_opaque`. Empty `Lit` parts add nothing, so
-//!   `''-x` reads as `-x`.
-//! - Options end at `--` (when the grammar has `dashdash`) and, when it does
-//!   not `permute`, at the first operand (the walk's [`Phase`]). After `--`
-//!   every word is an operand. After the first operand, a word the real
-//!   tool might still read as an option is Unknown (`after_operand_l`,
-//!   #1032): a literal of two or more bytes starting with `-`, or an opaque
-//!   word whose known prefix is empty or starts with `-`. A bare `-` stays
-//!   an operand.
-//! - With [`PlusWords::Reject`], a word whose known bytes start with `+` is
-//!   Unknown wherever options are still read, and after the first operand
-//!   (#1035).
-//! - A long option matches a long name byte for byte (no abbreviation); a
-//!   short cluster is walked byte by byte (`cluster_l`).
-//! - An `Optional` option takes its value only inline (`--opt=v`, `-ov`),
-//!   never from the next word (#1033). The slot of a word with an inline
-//!   value carries the byte offset where the value starts in the word's
-//!   known bytes (`SlotL` in the spec): the index after `=` in a long
-//!   option, after the value-taking option in a cluster. The offset may
-//!   equal the word's length (`--file=` has an empty value). The program
-//!   proves it equal to the spec's split point (#1034).
-//! - The k-th operand gets `positionals[k]`, else `rest`.
-//! - A `Code` role on an operand or an option value is Unknown. The first
-//!   Unknown, left to right, wins.
+//! Empty `Lit` parts add nothing, so `''-x` reads as `-x`. A long option
+//! matches a long name byte for byte (no abbreviation).
 
 use crate::ast::{Part, Word};
 use crate::bytes::bytes_eq;
@@ -84,12 +55,7 @@ pub enum Slot {
 #[derive(Clone, Debug)]
 #[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub struct Parse {
-    /// One slot per word from `start`: `slots[j]` is word `start + j`.
-    /// [`parse_argv`]'s contract proves the length; the alignment holds by
-    /// construction of `argv_go` and is not stated separately.
     pub(crate) slots: Vec<Slot>,
-    /// Indices into the grammar's `opts` of every option that occurs, in
-    /// order, one entry per occurrence (`-rf` adds two).
     pub(crate) seen: Vec<usize>,
 }
 
@@ -132,63 +98,42 @@ pub enum ArgvResult {
 pub enum Tail {
     /// The last option is a flag.
     Done,
-    /// The last option takes a value of this role, given inline. The offset
-    /// is the index in the word's known bytes where the value starts
-    /// (`--file=` gives the index after `=`; `-ov` the index of `v`).
+    /// The last option takes a value of this role, given inline. The offset is
+    /// the index in the word's known bytes where the value starts.
     Inline(Role, usize),
     /// The last option takes a value of this role from the next word.
     Next(Role),
 }
 
-/// The spec's counterpart of [`Tail`]: the offset is an `Int`.
 #[cfg(creusot)]
 pub enum TailL {
-    /// The last option is a flag.
     Done,
-    /// The last option takes an inline value of this role, starting at this
-    /// byte offset.
     Inline(Role, Int),
-    /// The last option takes a value of this role from the next word.
     Next(Role),
 }
 
-/// The spec's counterpart of [`Slot`]: an inline value's offset is an `Int`.
 #[cfg(creusot)]
 pub enum SlotL {
-    /// See [`Slot::Opts`].
     Opts(Option<(Role, Int)>),
-    /// See [`Slot::OptValue`].
     OptValue(Role),
-    /// See [`Slot::Operand`].
     Operand(Role),
-    /// See [`Slot::DashDash`].
     DashDash,
 }
 
-/// The spec's reading of one word in option position.
 #[cfg(creusot)]
 pub enum WordL {
-    /// The word is an operand.
     Operand,
-    /// Unknown at this word.
     Fail(UnknownKind),
-    /// The `--` that ends options.
     EndOpts,
-    /// Option word: the `seen` list after it, and how it ends.
     Opts(Seq<Int>, TailL),
 }
 
-/// The spec's result: the logic counterpart of [`ArgvResult`].
 #[cfg(creusot)]
 pub enum ArgvL {
-    /// Slots and the `seen` option indices.
     Parsed(Seq<SlotL>, Seq<Int>),
-    /// Unknown kind and word index.
     Unknown(UnknownKind, Int),
 }
 
-/// The bytes of the `Lit` parts of `parts[j..]` up to the first `Opaque`:
-/// a literal word's bytes, or an opaque word's known prefix.
 #[cfg(creusot)]
 #[logic(open)]
 #[variant(parts.len() - j)]
@@ -205,7 +150,6 @@ pub fn lit_prefix(parts: Seq<Part>, j: Int) -> Seq<u8> {
     }
 }
 
-/// Some part of `parts[j..]` is `Opaque`.
 #[cfg(creusot)]
 #[logic(open)]
 #[variant(parts.len() - j)]
@@ -220,7 +164,6 @@ pub fn has_opaque(parts: Seq<Part>, j: Int) -> bool {
     }
 }
 
-/// `o` has the short name `c`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn has_short(o: Opt, c: u8) -> bool {
@@ -231,7 +174,6 @@ pub fn has_short(o: Opt, c: u8) -> bool {
     }
 }
 
-/// `o` has the long name `name`, byte for byte.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn has_long(o: Opt, name: Seq<u8>) -> bool {
@@ -244,8 +186,6 @@ pub fn has_long(o: Opt, name: Seq<u8>) -> bool {
     }
 }
 
-/// The index of the first option in `opts[j..]` with short name `c`, or
-/// `opts.len()` when there is none.
 #[cfg(creusot)]
 #[logic(open(crate))]
 #[variant(opts.len() - j)]
@@ -259,8 +199,6 @@ pub fn find_short_l(opts: Seq<Opt>, c: u8, j: Int) -> Int {
     }
 }
 
-/// The index of the first option in `opts[j..]` with long name `name`, or
-/// `opts.len()` when there is none.
 #[cfg(creusot)]
 #[logic(open(crate))]
 #[variant(opts.len() - j)]
@@ -274,7 +212,6 @@ pub fn find_long_l(opts: Seq<Opt>, name: Seq<u8>, j: Int) -> Int {
     }
 }
 
-/// The index of the first `x` in `b[j..]`, or `b.len()` when there is none.
 #[cfg(creusot)]
 #[logic(open)]
 #[variant(b.len() - j)]
@@ -288,8 +225,6 @@ pub fn find_byte_l(b: Seq<u8>, x: u8, j: Int) -> Int {
     }
 }
 
-/// The literal long option `b` (`--name` or `--name=value`), given the
-/// `seen` list before it.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn long_l(opts: Seq<Opt>, b: Seq<u8>, seen: Seq<Int>) -> WordL {
@@ -324,11 +259,6 @@ pub fn long_l(opts: Seq<Opt>, b: Seq<u8>, seen: Seq<Int>) -> WordL {
     }
 }
 
-/// The short cluster `b` (`-abc`) from byte `j` on, given the `seen` list
-/// so far. A flag continues the walk; an option that takes a value takes
-/// the rest of the cluster if any bytes remain, else the next word; an
-/// `Optional` one takes the rest of the cluster if any bytes remain, else
-/// nothing.
 #[cfg(creusot)]
 #[logic(open(crate))]
 #[variant(b.len() - j)]
@@ -361,8 +291,6 @@ pub fn cluster_l(opts: Seq<Opt>, b: Seq<u8>, j: Int, seen: Seq<Int>) -> WordL {
     }
 }
 
-/// A word in option position, given its literal view (`b`, `opaque`) and
-/// the `seen` list before it.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn word_l(g: Grammar, b: Seq<u8>, opaque: bool, seen: Seq<Int>) -> WordL {
@@ -390,13 +318,10 @@ pub fn word_l(g: Grammar, b: Seq<u8>, opaque: bool, seen: Seq<Int>) -> WordL {
     } else if plus_l(g, b) {
         WordL::Fail(UnknownKind::PlusWord)
     } else {
-        // `-`, the empty word and words without a leading `-` or `+`.
         WordL::Operand
     } }
 }
 
-/// `b`, the known bytes of a word, start with `+` and the grammar rejects
-/// such words.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn plus_l(g: Grammar, b: Seq<u8>) -> bool {
@@ -408,9 +333,6 @@ pub fn plus_l(g: Grammar, b: Seq<u8>) -> bool {
     }
 }
 
-/// A word after options ended at an operand, given its literal view: an
-/// operand, unless the real tool might still read it as an option (or as a
-/// rejected `+word`).
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn after_operand_l(g: Grammar, b: Seq<u8>, opaque: bool) -> WordL {
@@ -431,7 +353,6 @@ pub fn after_operand_l(g: Grammar, b: Seq<u8>, opaque: bool) -> WordL {
     } }
 }
 
-/// The phase after an operand read in phase `ph`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn operand_phase_l(ph: Phase, permute: bool) -> Phase {
@@ -448,7 +369,6 @@ pub fn operand_phase_l(ph: Phase, permute: bool) -> Phase {
     }
 }
 
-/// The reading of word `w` in phase `ph`, given the `seen` list before it.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn phase_word_l(g: Grammar, w: Word, ph: Phase, seen: Seq<Int>) -> WordL {
@@ -462,8 +382,6 @@ pub fn phase_word_l(g: Grammar, w: Word, ph: Phase, seen: Seq<Int>) -> WordL {
     }
 }
 
-/// The role of the operand with index `k` among operands, or `None` when
-/// the grammar allows no such operand.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn operand_role_l(g: Grammar, k: Int) -> Option<Role> {
@@ -476,8 +394,6 @@ pub fn operand_role_l(g: Grammar, k: Int) -> Option<Role> {
     }
 }
 
-/// The parse of `ws[i..]`, given the phase `ph`, the number `k` of operands
-/// so far, and the `slots` and `seen` lists so far.
 #[cfg(creusot)]
 #[logic(open(crate))]
 #[variant(ws.len() - i)]
@@ -524,15 +440,12 @@ pub fn argv_go(
     }
 }
 
-/// The parse of the words of `ws` from `start` on (the words before it are
-/// the command key).
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn argv_spec(g: Grammar, ws: Seq<Word>, start: Int) -> ArgvL {
     argv_go(g, ws, start, Phase::Options, 0, Seq::empty(), Seq::empty())
 }
 
-/// The `Int` views of `s`, in order.
 #[cfg(creusot)]
 #[logic(open)]
 #[variant(s.len())]
@@ -546,7 +459,6 @@ pub fn ints(s: Seq<usize>) -> Seq<Int> {
     }
 }
 
-/// The logic view of a [`Slot`].
 #[cfg(creusot)]
 #[logic(open)]
 pub fn slot_l(s: Slot) -> SlotL {
@@ -561,7 +473,6 @@ pub fn slot_l(s: Slot) -> SlotL {
     }
 }
 
-/// The logic views of `s`, in order.
 #[cfg(creusot)]
 #[logic(open)]
 #[variant(s.len())]
@@ -575,7 +486,6 @@ pub fn slots_l(s: Seq<Slot>) -> Seq<SlotL> {
     }
 }
 
-/// The logic view of a [`Tail`].
 #[cfg(creusot)]
 #[logic(open)]
 pub fn tail_l(t: Tail) -> TailL {
@@ -588,7 +498,6 @@ pub fn tail_l(t: Tail) -> TailL {
     }
 }
 
-/// The logic view of an [`ArgvResult`].
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn argv_view(r: ArgvResult) -> ArgvL {
@@ -600,7 +509,6 @@ pub fn argv_view(r: ArgvResult) -> ArgvL {
     }
 }
 
-/// `ints` distributes over appending one index.
 #[cfg(creusot)]
 #[logic]
 #[ensures(ints(s.push_back(x)) == ints(s).push_back(x@))]
@@ -608,7 +516,6 @@ pub fn lemma_ints_snoc(s: Seq<usize>, x: usize) {
     lemma_snoc_pop(s, x)
 }
 
-/// `ints` keeps the length and maps each element to its `Int` view.
 #[cfg(creusot)]
 #[logic]
 #[variant(s.len())]
@@ -620,7 +527,6 @@ pub fn lemma_ints_index(s: Seq<usize>) {
     }
 }
 
-/// `slots_l` distributes over appending one slot.
 #[cfg(creusot)]
 #[logic]
 #[ensures(slots_l(s.push_back(x)) == slots_l(s).push_back(slot_l(x)))]
@@ -628,7 +534,6 @@ pub fn lemma_slots_snoc(s: Seq<Slot>, x: Slot) {
     lemma_snoc_pop(s, x)
 }
 
-/// `slots_l` keeps the length and maps each element to its logic view.
 #[cfg(creusot)]
 #[logic]
 #[variant(s.len())]
@@ -640,8 +545,6 @@ pub fn lemma_slots_index(s: Seq<Slot>) {
     }
 }
 
-/// The slot is not a code position. `argv_spec` never builds one: every
-/// `Code` role is Unknown.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn slot_no_code(s: SlotL) -> bool {
@@ -653,14 +556,12 @@ pub fn slot_no_code(s: SlotL) -> bool {
     }
 }
 
-/// No slot of `slots` is a code position.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn no_code(slots: Seq<SlotL>) -> bool {
     pearlite! { forall<t> 0 <= t && t < slots.len() ==> slot_no_code(slots[t]) }
 }
 
-/// A successful parse has no code position, given none so far.
 #[cfg(creusot)]
 #[logic(open(crate))]
 #[variant(ws.len() - i)]
@@ -708,8 +609,6 @@ pub fn lemma_go_no_code(
     }
 }
 
-/// The program-side reading of one word in option position; `word_kind`'s
-/// result plus its update of `seen` mirror [`WordL`].
 enum Kind {
     Operand,
     Fail(UnknownKind),
@@ -717,7 +616,6 @@ enum Kind {
     Opts(Tail),
 }
 
-/// `r`, with `seen` going from `before` to `after`, is the reading `l`.
 #[cfg(creusot)]
 #[logic]
 fn kind_is(r: Kind, l: WordL, before: Seq<usize>, after: Seq<usize>) -> bool {
@@ -729,7 +627,6 @@ fn kind_is(r: Kind, l: WordL, before: Seq<usize>, after: Seq<usize>) -> bool {
     }
 }
 
-/// Appends an option index to `seen`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures((^seen)@ == seen@.push_back(o)))]
 #[cfg_attr(creusot, ensures(ints((^seen)@) == ints(seen@).push_back(o@)))]
@@ -739,7 +636,6 @@ fn push_ix(seen: &mut Vec<usize>, o: usize) {
     seen.push(o);
 }
 
-/// Appends a slot to `slots`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures((^slots)@ == slots@.push_back(s)))]
 #[cfg_attr(creusot, ensures(slots_l((^slots)@) == slots_l(slots@).push_back(slot_l(s))))]
@@ -749,7 +645,6 @@ fn push_slot(slots: &mut Vec<Slot>, s: Slot) {
     slots.push(s);
 }
 
-/// The literal view of `w`: its known bytes and whether it is opaque.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result.0@ == lit_prefix(w.parts@, 0)))]
 #[cfg_attr(creusot, ensures(result.1 == has_opaque(w.parts@, 0)))]
@@ -757,8 +652,6 @@ pub(crate) fn word_view(w: &Word) -> (Vec<u8>, bool) {
     parts_view(&w.parts, 0)
 }
 
-/// The literal view of `parts[from..]`: the bytes of its `Lit` parts up to
-/// the first `Opaque`, and whether there is an `Opaque`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(from@ <= parts@.len()))]
 #[cfg_attr(creusot, ensures(result.0@ == lit_prefix(parts@, from@)))]
@@ -818,7 +711,6 @@ pub(crate) fn parts_view(parts: &[Part], from: usize) -> (Vec<u8>, bool) {
     (out, false)
 }
 
-/// `o` has the short name `c`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == has_short(*o, c)))]
 pub(crate) fn short_is(o: &Opt, c: u8) -> bool {
@@ -829,7 +721,6 @@ pub(crate) fn short_is(o: &Opt, c: u8) -> bool {
     }
 }
 
-/// `o` has the long name `name`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == has_long(*o, name@)))]
 pub(crate) fn long_is(o: &Opt, name: &[u8]) -> bool {
@@ -840,7 +731,6 @@ pub(crate) fn long_is(o: &Opt, name: &[u8]) -> bool {
     }
 }
 
-/// The index of the first option with short name `c`, or `opts.len()`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result@ == find_short_l(opts@, c, 0)))]
 #[cfg_attr(creusot, ensures(result@ <= opts@.len()))]
@@ -858,7 +748,6 @@ fn find_short(opts: &[Opt], c: u8) -> usize {
     j
 }
 
-/// The index of the first option with long name `name`, or `opts.len()`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result@ == find_long_l(opts@, name@, 0)))]
 #[cfg_attr(creusot, ensures(result@ <= opts@.len()))]
@@ -876,7 +765,6 @@ fn find_long(opts: &[Opt], name: &[u8]) -> usize {
     j
 }
 
-/// The index of the first `x` in `b[from..]`, or `b.len()`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(from@ <= b@.len()))]
 #[cfg_attr(creusot, ensures(result@ == find_byte_l(b@, x, from@)))]
@@ -895,7 +783,6 @@ fn find_byte(b: &[u8], x: u8, from: usize) -> usize {
     j
 }
 
-/// Reads the literal long option `b` (`--name` or `--name=value`).
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(b@.len() >= 2))]
 #[cfg_attr(creusot, ensures(kind_is(result, long_l(opts@, b@, ints(seen@)), seen@, (^seen)@)))]
@@ -932,7 +819,6 @@ fn long_opt(opts: &[Opt], b: &[u8], seen: &mut Vec<usize>) -> Kind {
     }
 }
 
-/// Reads the short cluster `b` (`-abc`).
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(b@.len() >= 1))]
 #[cfg_attr(creusot, ensures(kind_is(result, cluster_l(opts@, b@, 1, ints(seen@)), seen@, (^seen)@)))]
@@ -974,7 +860,6 @@ fn cluster(opts: &[Opt], b: &[u8], seen: &mut Vec<usize>) -> Kind {
     Kind::Opts(Tail::Done)
 }
 
-/// Reads a word in option position from its literal view.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(kind_is(result, word_l(*g, b@, opaque, ints(seen@)), seen@, (^seen)@)))]
 fn word_kind(g: &Grammar, b: &[u8], opaque: bool, seen: &mut Vec<usize>) -> Kind {
@@ -1005,7 +890,6 @@ fn word_kind(g: &Grammar, b: &[u8], opaque: bool, seen: &mut Vec<usize>) -> Kind
     Kind::Operand
 }
 
-/// The known bytes `b` of a word start with `+` and `g` rejects such words.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == plus_l(*g, b@)))]
 fn plus_rejected(g: &Grammar, b: &[u8]) -> bool {
@@ -1015,7 +899,6 @@ fn plus_rejected(g: &Grammar, b: &[u8]) -> bool {
     }
 }
 
-/// Reads a word after options ended at an operand, from its literal view.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(match result {
     Kind::Operand => after_operand_l(*g, b@, opaque) == WordL::Operand,
@@ -1037,7 +920,6 @@ fn after_operand_kind(g: &Grammar, b: &[u8], opaque: bool) -> Kind {
     Kind::Operand
 }
 
-/// The phase after an operand read in phase `ph`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == operand_phase_l(ph, permute)))]
 fn operand_phase(ph: Phase, permute: bool) -> Phase {
@@ -1054,7 +936,6 @@ fn operand_phase(ph: Phase, permute: bool) -> Phase {
     }
 }
 
-/// The role of the operand with index `k`, or `None` when there is none.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == operand_role_l(*g, k@)))]
 fn operand_role(g: &Grammar, k: usize) -> Option<Role> {
@@ -1068,10 +949,6 @@ fn operand_role(g: &Grammar, k: usize) -> Option<Role> {
 /// Parses the argv words `ws[start..]` against `g`. The words before
 /// `start` are the command key and are ignored; `start > ws.len()` means
 /// there are no arguments.
-///
-/// The result is exactly `argv_spec`: see the module docs for how words are
-/// read. Besides, an Unknown index is a word of `ws`, and a parse has one
-/// slot per word from `start`.
 ///
 /// Only the length (`slots.len() == ws.len() - start`) is proved. That
 /// `slots[j]` describes word `start + j` holds by construction of
@@ -1169,11 +1046,10 @@ mod tests {
     };
     use crate::verdict::UnknownKind;
 
-    const R: usize = 0; // -r / --recursive, flag
-    const F: usize = 1; // -f / --force, flag
-    const N: usize = 2; // -n / --lines, takes an inert value
-    const C: usize = 3; // --color, long only, takes an inert value
-    // Index 4: -e, short only, takes code (never in a successful parse).
+    const R: usize = 0;
+    const F: usize = 1;
+    const N: usize = 2;
+    const C: usize = 3;
 
     fn short(b: u8) -> ShortName {
         ShortName::new(b).expect("printable, not '-'")
@@ -1199,7 +1075,6 @@ mod tests {
         ]
     }
 
-    /// GNU style: options anywhere, `--` ends them, any number of paths.
     fn gnu() -> Grammar {
         Grammar::new(
             opts(),
@@ -1223,7 +1098,6 @@ mod tests {
         Part::Opaque(Opaque::Var(b"X".to_vec()))
     }
 
-    /// `cmd` followed by literal words.
     fn argv(args: &[&str]) -> Vec<Word> {
         let mut ws = vec![word(vec![lit("cmd")])];
         for a in args {
@@ -1286,7 +1160,6 @@ mod tests {
             parse(&g, &argv(&["-rn"])),
             unknown(UnknownKind::MissingValue, 1)
         );
-        // The value word can be anything, even `-r` or an opaque word.
         assert_eq!(
             parse(&g, &argv(&["-n", "-r"])),
             parsed(&[OPTS, Slot::OptValue(Role::Inert)], &[N])
@@ -1313,7 +1186,6 @@ mod tests {
             parse(&g, &argv(&["--color=", "--lines", "5"])),
             parsed(
                 &[
-                    // `--color=` gives an empty value at the word's end.
                     Slot::Opts(Some((Role::Inert, 8))),
                     OPTS,
                     Slot::OptValue(Role::Inert)
@@ -1333,7 +1205,6 @@ mod tests {
             parse(&g, &argv(&["--color"])),
             unknown(UnknownKind::MissingValue, 1)
         );
-        // `-e` has no long name; `--e` is not `-e`.
         assert_eq!(
             parse(&g, &argv(&["--e"])),
             unknown(UnknownKind::UnknownOption, 1)
@@ -1460,7 +1331,6 @@ mod tests {
         );
     }
 
-    /// `rm` without `permute`, as BSD rm reads its argv (#1032).
     fn rm_strict() -> Grammar {
         Grammar::new(
             opts(),
@@ -1475,7 +1345,6 @@ mod tests {
     #[test]
     fn option_after_operand_is_unknown() {
         let g = rm_strict();
-        // GNU rm would read `-rf` as options.
         assert_eq!(
             parse(&g, &argv(&["a", "-rf"])),
             unknown(UnknownKind::OptionAfterOperand, 2)
@@ -1484,12 +1353,10 @@ mod tests {
             parse(&g, &argv(&["a", "b", "-z"])),
             unknown(UnknownKind::OptionAfterOperand, 3)
         );
-        // A `--` after an operand might still be read as the end of options.
         assert_eq!(
             parse(&g, &argv(&["a", "--"])),
             unknown(UnknownKind::OptionAfterOperand, 2)
         );
-        // An opaque word with an empty or `-` prefix might expand to `-rf`.
         for parts in [vec![var()], vec![lit("-"), var()], vec![lit(""), var()]] {
             let mut ws = argv(&["a"]);
             ws.push(word(parts));
@@ -1505,7 +1372,6 @@ mod tests {
         let mut ws = argv(&["a"]);
         ws.push(word(vec![lit("foo"), var()]));
         assert_eq!(parse(&g, &ws), parsed(&[PATH, PATH], &[]));
-        // After `--`, every word is an operand.
         assert_eq!(
             parse(&g, &argv(&["--", "a", "-rf"])),
             parsed(&[Slot::DashDash, PATH, PATH], &[])
@@ -1527,12 +1393,10 @@ mod tests {
         );
     }
 
-    const I: usize = 0; // -i / --interactive, optional inert value
-    const E: usize = 1; // -E, flag
-    const B: usize = 2; // --backup, optional path value
-    // Index 3: --exec, optional code value.
+    const I: usize = 0;
+    const E: usize = 1;
+    const B: usize = 2;
 
-    /// Options with an optional value (#1033).
     fn optional() -> Grammar {
         Grammar::new(
             vec![
@@ -1558,13 +1422,10 @@ mod tests {
     #[test]
     fn optional_value_long() {
         let g = optional();
-        // The next word is never the value.
         assert_eq!(
             parse(&g, &argv(&["--interactive", "x"])),
             parsed(&[OPTS, PATH], &[I])
         );
-        // `~/x` is read as a word in option position, not as a value; its
-        // empty known prefix fails closed there.
         let ws = vec![
             word(vec![lit("cmd")]),
             word(vec![lit("--interactive")]),
@@ -1600,7 +1461,6 @@ mod tests {
             parse(&g, &argv(&["-i", "SUF"])),
             parsed(&[OPTS, PATH], &[I])
         );
-        // The suffix `E`, not `-i -E`.
         assert_eq!(
             parse(&g, &argv(&["-iE"])),
             parsed(&[Slot::Opts(Some((Role::Inert, 2)))], &[I])
@@ -1608,7 +1468,6 @@ mod tests {
         assert_eq!(parse(&g, &argv(&["-Ei"])), parsed(&[OPTS], &[E, I]));
     }
 
-    /// `vim [file...]`, reading `+word`s as `plus` says (#1035).
     fn vim(order: Order, plus: PlusWords) -> Grammar {
         Grammar::new(
             Vec::new(),
@@ -1634,7 +1493,6 @@ mod tests {
         assert_eq!(parse(&g, &argv(&["+"])), unknown(UnknownKind::PlusWord, 1));
         let ws = vec![word(vec![lit("cmd")]), word(vec![lit("+"), var()])];
         assert_eq!(parse(&g, &ws), unknown(UnknownKind::PlusWord, 1));
-        // Without `permute`, after an operand too.
         assert_eq!(
             parse(
                 &vim(Order::Strict, PlusWords::Reject),
@@ -1642,7 +1500,6 @@ mod tests {
             ),
             unknown(UnknownKind::PlusWord, 2)
         );
-        // After `--`, an operand.
         assert_eq!(
             parse(&g, &argv(&["--", "+cmd"])),
             parsed(&[Slot::DashDash, PATH], &[])
@@ -1749,7 +1606,6 @@ mod tests {
     #[test]
     fn review_edge_cases() {
         let g = gnu();
-        // A value word is taken whatever it is, even `--`.
         assert_eq!(
             parse(&g, &argv(&["-n", "--", "-r"])),
             parsed(&[OPTS, Slot::OptValue(Role::Inert), OPTS], &[N, R])
@@ -1764,7 +1620,6 @@ mod tests {
         );
 
         let strict = rm_strict();
-        // A bare `-` is an operand, so options end there.
         assert_eq!(
             parse(&strict, &argv(&["-", "-r"])),
             unknown(UnknownKind::OptionAfterOperand, 2)
@@ -1794,7 +1649,6 @@ mod tests {
             parsed(&[Slot::Opts(Some((Role::Path, 9)))], &[0])
         );
 
-        // An option value is not counted as an operand.
         let one = Grammar::new(
             opts(),
             vec![Role::Inert],
@@ -1815,14 +1669,12 @@ mod tests {
             )
         );
 
-        // `~/x` has an empty known prefix, so it fails closed.
         let ws = vec![
             word(vec![lit("cmd")]),
             word(vec![Part::Opaque(Opaque::Tilde), lit("/x")]),
         ];
         assert_eq!(parse(&g, &ws), unknown(UnknownKind::OpaqueOption, 1));
 
-        // On a name collision the first option in `opts` wins.
         let clash = Grammar::new(
             vec![
                 Opt::new(OptName::Short(short(b'f')), OptValue::Flag),

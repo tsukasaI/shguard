@@ -1,20 +1,14 @@
-//! The loader's error and warning types.
-
 use std::fmt;
 
 use thiserror::Error;
 
-/// A finding that does not stop a catalog from loading. The loader returns
-/// warnings beside the catalog and prints nothing; `shguard check` prints
-/// them, and the hook never does.
+/// A finding that does not stop a catalog from loading. `shguard check`
+/// prints them; the hook never does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoadWarning {
-    /// A user file's row has a head that runs other code (an interpreter,
-    /// shell, wrapper or remote session) or has option syntax the grammar
-    /// cannot express (`ps`, `ar`, `find`, `tar`), and the row does not set
-    /// `runs_code`. An embedded row gets [`LoadError::CodeRunningHead`]
-    /// instead. The row lets shguard Allow commands under that head that it
-    /// covers, so the user owns what that Allow lets through.
+    /// A user file's row has a head that runs other code or has option syntax
+    /// the grammar cannot express, and the row does not set `runs_code`. An
+    /// embedded row gets [`LoadError::CodeRunningHead`] instead.
     CodeRunningHead {
         /// Name of the file, as passed to the loader.
         file: String,
@@ -47,8 +41,7 @@ pub struct Failed {
 }
 
 /// A problem found while loading catalog files. Every variant names the file
-/// and where in it: a row (its key joined with spaces and escaped with
-/// `str::escape_default`) or a rule (its id).
+/// and where in it.
 #[derive(Debug, Error)]
 pub enum LoadError {
     /// The file is not valid TOML, or does not match the schema (unknown

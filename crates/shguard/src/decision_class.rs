@@ -1,10 +1,9 @@
 //! The stable class name of a decision, written to the decision log as
 //! `class` and counted by `shguard report`.
 //!
-//! The names are a contract: a log keeps its meaning across versions, so a
-//! name is never reused for another case. A class comes from the type of the
-//! reason, never from reason text. It says which path produced the answer; it
-//! does not say a command is safe.
+//! The names are a contract: a name is never reused for another case. A class
+//! comes from the type of the reason, never from reason text. It says which
+//! path produced the answer; it does not say a command is safe.
 
 use shguard_kernel::verdict::UnknownKind;
 use shguard_syntax::UnsupportedKind;
@@ -56,10 +55,9 @@ impl DecisionClass {
     }
 }
 
-/// Defines a list of every variant of a payload-free enum, together with an
-/// exhaustive `match` over the same identifiers. The `match` has no `_` arm,
-/// so a variant missing from the list fails to compile; the list is built
-/// from the identifiers once, so it cannot drift from the `match`.
+/// Lists every variant of a payload-free enum next to an exhaustive `match`
+/// over the same identifiers. The `match` has no `_` arm, so a variant
+/// missing from the list fails to compile.
 macro_rules! variants {
     ($list:ident, $ty:ident, [$($variant:ident),* $(,)?]) => {
         const $list: &[$ty] = &[$($ty::$variant),*];
@@ -145,8 +143,6 @@ variants!(
     ]
 );
 
-/// The payload-free classes, listed with an exhaustive `match` as in
-/// [`variants`]; the two payload variants are covered by their kind lists.
 macro_rules! fixed_classes {
     ($list:ident, [$($variant:ident),* $(,)?]) => {
         const $list: &[DecisionClass] = &[$(DecisionClass::$variant),*];
@@ -266,7 +262,6 @@ fn parse_refusal(kind: UnsupportedKind) -> &'static str {
 mod tests {
     use super::*;
 
-    /// Every class, from the production lists.
     pub(crate) fn every_class() -> Vec<DecisionClass> {
         DecisionClass::all().collect()
     }

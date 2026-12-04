@@ -1,32 +1,21 @@
 //! The relaxed decision for the `[sandbox]` mode: a command no catalog row
 //! knows is forgiven when it is assumed to run sandboxed (P4).
 //!
-//! [`decide`] is untouched. [`decide_relaxed`] runs the same per-command scan
-//! and then drops the Ask of every forgiven command (`forgiven`), unless some
-//! command of the script is strict: then nothing is forgiven and the answer
-//! is [`decide`]'s. Block, and the Ask of every command a row covers (path
-//! checks, Ask rules), stay as they are.
+//! [`decide_relaxed`] drops the Ask of every forgiven command, unless some
+//! command of the script is strict: then the answer is [`decide`]'s. Block,
+//! and the Ask of every command a row covers, stay as they are.
 //!
-//! # Forgiven commands
+//! A command is forgiven when no row covers it, no row key's first word has
+//! the same canonical head as it (`head_known`: a failed parse of a known
+//! command stays Ask), and it is not strict.
 //!
-//! A command at an address is forgiven when:
-//! - no row covers it;
-//! - no row key's first word has the same canonical head as it
-//!   (`head_known`): the catalog knows the command, and a failed parse there
-//!   stays Ask;
-//! - it is not strict (`strict_cmd`).
-//!
-//! The canonical head of a word (`canon_l`) is its bytes after the last `/`,
-//! ASCII case-folded, so `/usr/bin/GIT` is `git`. A command is strict when:
-//! - some word has an opaque part (`"$X"` or `~`), starts with `=` (zsh
-//!   expands `=cmd` to a path), has a non-ASCII byte in its canonical head,
-//!   or its canonical head equals a strict head (`timeout 5 git push`,
-//!   `pnpm exec rm`);
-//! - its command name's canonical head byte-starts with a strict head
-//!   (`ghq` for `gh`, `gofmt` for `go`).
-//!
-//! The strict heads are given by the adapter: the configured ones, the heads
-//! that never run sandboxed code, and the first word of every Block rule key.
+//! The canonical head of a word is its bytes after the last `/`, ASCII
+//! case-folded. A command is strict when some word has an opaque part (`"$X"`
+//! or `~`), starts with `=` (zsh expands `=cmd` to a path), has a non-ASCII
+//! byte in its canonical head, or its canonical head equals a strict head
+//! (`timeout 5 git push`, `pnpm exec rm`), or when its command name's
+//! canonical head byte-starts with a strict head (`ghq` for `gh`, `gofmt` for
+//! `go`).
 
 use crate::argv::word_view;
 #[cfg(creusot)]
@@ -62,12 +51,6 @@ use creusot_std::prelude::{Clone, PartialEq, *};
 /// The byte `=`: a command name that starts with it is strict.
 pub const EQUALS: u8 = b'=';
 
-// ---------------------------------------------------------------------------
-// Strict heads
-// ---------------------------------------------------------------------------
-
-/// A strict head is non-empty, has no `/` and no ASCII uppercase letter: it
-/// is already a canonical head.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn head_wf(h: Seq<u8>) -> bool {
@@ -77,19 +60,13 @@ pub fn head_wf(h: Seq<u8>) -> bool {
     }
 }
 
-/// Every head of `hs` is well-formed.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn heads_wf(hs: Seq<Vec<u8>>) -> bool {
     pearlite! { forall<i> 0 <= i && i < hs.len() ==> head_wf(hs[i]@) }
 }
 
-/// The heads of commands that are never relaxed: the adapter's strict heads,
-/// the heads that run unsandboxed or hide what they run, and the first word
-/// of every Block rule key.
-///
-/// Built only through [`StrictHeads::new`], which checks that every head is
-/// a canonical head.
+/// The heads of commands that are never relaxed.
 #[derive(Clone, Debug)]
 #[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub struct StrictHeads {
@@ -104,7 +81,6 @@ impl Invariant for StrictHeads {
     }
 }
 
-/// `h` is a canonical head (see `head_wf`).
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == head_wf(h@)))]
 #[expect(
@@ -130,7 +106,6 @@ fn head_ok(h: &[u8]) -> bool {
     true
 }
 
-/// Every head of `hs` is a canonical head.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == heads_wf(hs@)))]
 fn heads_ok(hs: &[Vec<u8>]) -> bool {
@@ -173,11 +148,6 @@ impl StrictHeads {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Canonical heads
-// ---------------------------------------------------------------------------
-
-/// The bytes of `b` after its last `/`.
 #[cfg(creusot)]
 #[logic(open)]
 #[variant(b.len())]
@@ -193,14 +163,12 @@ pub fn base_l(b: Seq<u8>) -> Seq<u8> {
     }
 }
 
-/// The canonical head of the word whose literal bytes are `b`.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn canon_l(b: Seq<u8>) -> Seq<u8> {
     fold_l(base_l(b))
 }
 
-/// The canonical head of `b`: the bytes after the last `/`, ASCII-lowercased.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result@ == canon_l(b@)))]
 fn canon(b: &[u8]) -> Vec<u8> {
@@ -225,12 +193,6 @@ fn canon(b: &[u8]) -> Vec<u8> {
     out
 }
 
-// ---------------------------------------------------------------------------
-// Strict commands, known heads, forgiven commands
-// ---------------------------------------------------------------------------
-
-/// A strict head equals the canonical head of the word whose literal bytes
-/// are `b`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn head_eq_l(st: StrictHeads, b: Seq<u8>) -> bool {
@@ -239,8 +201,6 @@ pub fn head_eq_l(st: StrictHeads, b: Seq<u8>) -> bool {
     }
 }
 
-/// A strict head is a byte prefix of the canonical head of the word whose
-/// literal bytes are `b`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn head_pre_l(st: StrictHeads, b: Seq<u8>) -> bool {
@@ -249,15 +209,12 @@ pub fn head_pre_l(st: StrictHeads, b: Seq<u8>) -> bool {
     }
 }
 
-/// `b` starts with `=`.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn equals_lead_l(b: Seq<u8>) -> bool {
     pearlite! { b.len() > 0 && b[0] == EQUALS }
 }
 
-/// The word has an opaque part, starts with `=`, has a non-ASCII byte in its
-/// canonical head, or its canonical head is a strict head.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn word_strict(st: StrictHeads, w: Word) -> bool {
@@ -269,29 +226,24 @@ pub fn word_strict(st: StrictHeads, w: Word) -> bool {
     }
 }
 
-/// Some word of `ws` is strict.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn any_word_strict(st: StrictHeads, ws: Seq<Word>) -> bool {
     pearlite! { exists<t> 0 <= t && t < ws.len() && word_strict(st, ws[t]) }
 }
 
-/// The command name's canonical head byte-starts with a strict head.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn name_strict(st: StrictHeads, ws: Seq<Word>) -> bool {
     pearlite! { ws.len() > 0 && head_pre_l(st, lit_prefix(ws[0].parts@, 0)) }
 }
 
-/// The command with words `ws` is strict.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn strict_cmd(st: StrictHeads, ws: Seq<Word>) -> bool {
     any_word_strict(st, ws) || name_strict(st, ws)
 }
 
-/// Some row key's first word has the same canonical head as the command
-/// name.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn head_known(rows: Seq<Row>, ws: Seq<Word>) -> bool {
@@ -302,14 +254,12 @@ pub fn head_known(rows: Seq<Row>, ws: Seq<Word>) -> bool {
     }
 }
 
-/// The command at `a` is strict.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn strict_at(st: StrictHeads, sc: Script, a: Addr) -> bool {
     pearlite! { valid_addr(sc, a) && strict_cmd(st, simple_at_l(sc, a).words@) }
 }
 
-/// `strict_at` holds before position `(i, k, c)`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn strict_upto(st: StrictHeads, sc: Script, i: Int, k: Int, c: Int) -> bool {
@@ -318,14 +268,12 @@ pub fn strict_upto(st: StrictHeads, sc: Script, i: Int, k: Int, c: Int) -> bool 
     }
 }
 
-/// Some command of `sc` is strict.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn any_strict(st: StrictHeads, sc: Script) -> bool {
     pearlite! { exists<a: Addr> strict_at(st, sc, a) }
 }
 
-/// The simple command `s` is forgiven.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn forgiven_simple(cat: Catalog, st: StrictHeads, s: Simple) -> bool {
@@ -334,14 +282,12 @@ pub fn forgiven_simple(cat: Catalog, st: StrictHeads, s: Simple) -> bool {
     }
 }
 
-/// The command at `a` is forgiven.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn forgiven(cat: Catalog, st: StrictHeads, sc: Script, a: Addr) -> bool {
     pearlite! { valid_addr(sc, a) && forgiven_simple(cat, st, simple_at_l(sc, a)) }
 }
 
-/// Some strict head equals the canonical head of `b`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == head_eq_l(*st, b@)))]
 fn head_eq_p(st: &StrictHeads, b: &[u8]) -> bool {
@@ -359,7 +305,6 @@ fn head_eq_p(st: &StrictHeads, b: &[u8]) -> bool {
     false
 }
 
-/// Some strict head is a byte prefix of the canonical head of `b`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == head_pre_l(*st, b@)))]
 fn head_pre_p(st: &StrictHeads, b: &[u8]) -> bool {
@@ -378,7 +323,6 @@ fn head_pre_p(st: &StrictHeads, b: &[u8]) -> bool {
     false
 }
 
-/// The word is strict (see `word_strict`).
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == word_strict(*st, *w)))]
 fn word_strict_p(st: &StrictHeads, w: &Word) -> bool {
@@ -389,7 +333,6 @@ fn word_strict_p(st: &StrictHeads, w: &Word) -> bool {
     has_nonascii(&canon(&b)) || head_eq_p(st, &b)
 }
 
-/// The command with words `ws` is strict (see `strict_cmd`).
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == strict_cmd(*st, ws@)))]
 fn strict_cmd_p(st: &StrictHeads, ws: &[Word]) -> bool {
@@ -410,8 +353,6 @@ fn strict_cmd_p(st: &StrictHeads, ws: &[Word]) -> bool {
     head_pre_p(st, &b)
 }
 
-/// Some row key's first word has the same canonical head as the command
-/// name.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == head_known(rows@, ws@)))]
 fn head_known_p(rows: &[Row], ws: &[Word]) -> bool {
@@ -436,7 +377,6 @@ fn head_known_p(rows: &[Row], ws: &[Word]) -> bool {
     false
 }
 
-/// The simple command `s` is forgiven (see `forgiven_simple`).
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == forgiven_simple(*cat, *st, *s)))]
 fn forgiven_p(cat: &Catalog, st: &StrictHeads, s: &Simple) -> bool {
@@ -448,18 +388,12 @@ fn forgiven_p(cat: &Catalog, st: &StrictHeads, s: &Simple) -> bool {
     }
 }
 
-// ---------------------------------------------------------------------------
-// The relaxed decision
-// ---------------------------------------------------------------------------
-
-/// The command at `a` is not Allow-able as is, and is not forgiven.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn cmd_ask_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Script, a: Addr) -> bool {
     pearlite! { cmd_ask(cat, rules, sc, a) && !forgiven(cat, st, sc, a) }
 }
 
-/// `cmd_ask_r` holds before position `(i, k, c)`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn ask_r_upto(
@@ -477,7 +411,6 @@ pub fn ask_r_upto(
     }
 }
 
-/// `forgiven` holds before position `(i, k, c)`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn forgiven_upto(cat: Catalog, st: StrictHeads, sc: Script, i: Int, k: Int, c: Int) -> bool {
@@ -486,24 +419,18 @@ pub fn forgiven_upto(cat: Catalog, st: StrictHeads, sc: Script, i: Int, k: Int, 
     }
 }
 
-/// Some command of `sc` is Ask and not forgiven.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn any_ask_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Script) -> bool {
     pearlite! { exists<a: Addr> cmd_ask_r(cat, rules, st, sc, a) }
 }
 
-/// Some command of `sc` is forgiven.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn any_forgiven(cat: Catalog, st: StrictHeads, sc: Script) -> bool {
     pearlite! { exists<a: Addr> forgiven(cat, st, sc, a) }
 }
 
-/// The relaxed decision for `sc`: Block as `decision_of`; with a strict
-/// command anywhere, nothing is forgiven, so Ask exactly when `decision_of`
-/// asks; otherwise Ask only when some command that needs an Ask is not
-/// forgiven; otherwise Allow.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn decision_relaxed(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Script) -> Decision {
@@ -522,27 +449,22 @@ pub fn decision_relaxed(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Scr
     }
 }
 
-/// Lemma 1: the relaxed decision is Block exactly when `decision_of` is.
 #[cfg(creusot)]
 #[logic]
 #[ensures((decision_relaxed(c, r, st, s) == Decision::Block) == (decision_of(c, r, s) == Decision::Block))]
 pub fn lemma_relaxed_block(c: Catalog, r: Seq<Rule>, st: StrictHeads, s: Script) {}
 
-/// Lemma 2: relaxing never raises the decision.
 #[cfg(creusot)]
 #[logic]
 #[ensures(le(decision_relaxed(c, r, st, s), decision_of(c, r, s)))]
 pub fn lemma_relaxed_le(c: Catalog, r: Seq<Rule>, st: StrictHeads, s: Script) {}
 
-/// Lemma 3: with no forgiven command, or a strict command somewhere, the
-/// decisions are equal.
 #[cfg(creusot)]
 #[logic]
 #[requires(!any_forgiven(c, st, s) || any_strict(st, s))]
 #[ensures(decision_relaxed(c, r, st, s) == decision_of(c, r, s))]
 pub fn lemma_relaxed_exact(c: Catalog, r: Seq<Rule>, st: StrictHeads, s: Script) {}
 
-/// Lemma 4a: adding rules never lowers the relaxed decision.
 #[cfg(creusot)]
 #[logic]
 #[requires(forall<i> 0 <= i && i < r.len() ==> exists<j> 0 <= j && j < r2.len() && r2[j] == r[i])]
@@ -557,7 +479,6 @@ pub fn lemma_relaxed_monotone_rules(
     crate::decide::lemma_cmd_monotone(c, r, r2, s)
 }
 
-/// A strict head of `s1` is also one of `s2`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn heads_subset(s1: StrictHeads, s2: StrictHeads) -> bool {
@@ -567,7 +488,6 @@ pub fn heads_subset(s1: StrictHeads, s2: StrictHeads) -> bool {
     }
 }
 
-/// More strict heads make more commands strict.
 #[cfg(creusot)]
 #[logic]
 #[requires(heads_subset(s1, s2))]
@@ -575,7 +495,6 @@ pub fn heads_subset(s1: StrictHeads, s2: StrictHeads) -> bool {
 #[ensures(forall<b: Seq<u8>> head_pre_l(s1, b) ==> head_pre_l(s2, b))]
 pub fn lemma_heads_mono(s1: StrictHeads, s2: StrictHeads) {}
 
-/// More strict heads make more commands strict.
 #[cfg(creusot)]
 #[logic]
 #[requires(heads_subset(s1, s2))]
@@ -584,7 +503,6 @@ pub fn lemma_strict_mono(s1: StrictHeads, s2: StrictHeads) {
     lemma_heads_mono(s1, s2)
 }
 
-/// More strict heads make more scripts have a strict command.
 #[cfg(creusot)]
 #[logic]
 #[requires(heads_subset(s1, s2))]
@@ -593,7 +511,6 @@ pub fn lemma_any_strict_mono(s1: StrictHeads, s2: StrictHeads, s: Script) {
     lemma_strict_mono(s1, s2)
 }
 
-/// Lemma 4b: adding strict heads never lowers the relaxed decision.
 #[cfg(creusot)]
 #[logic]
 #[requires(heads_subset(s1, s2))]
@@ -609,17 +526,12 @@ pub fn lemma_relaxed_monotone_heads(
     lemma_any_strict_mono(s1, s2, s)
 }
 
-/// A forgiven command is uncovered, so no rule hits it and no path check
-/// fails on it.
 #[cfg(creusot)]
 #[logic]
 #[ensures(forall<a: Addr> forgiven(c, st, s, a) ==>
     (forall<x> 0 <= x && x < r.len() ==> !hits_at(c, r[x], s, a)) && !path_fails_at(c, s, a))]
 pub fn lemma_forgiven_inert(c: Catalog, r: Seq<Rule>, st: StrictHeads, s: Script) {}
 
-/// Lemma 5: when the relaxed decision is Allow and some command is
-/// forgiven, no rule hits anywhere, no path check fails, no command of the
-/// script is strict, and some command is uncovered.
 #[cfg(creusot)]
 #[logic]
 #[requires(decision_relaxed(c, r, st, s) == Decision::Allow)]
@@ -634,7 +546,6 @@ pub fn lemma_relaxed_corollary(c: Catalog, r: Seq<Rule>, st: StrictHeads, s: Scr
     lemma_forgiven_inert(c, r, st, s)
 }
 
-/// Commands at the same position agree on every per-command predicate.
 #[cfg(creusot)]
 #[logic]
 #[requires(valid_addr(sc, a))]
@@ -646,7 +557,6 @@ pub fn lemma_same_cmd_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Scr
     lemma_same_cmd(cat, rules, sc, a)
 }
 
-/// Stepping over the command at `a` adds exactly its predicates.
 #[cfg(creusot)]
 #[logic]
 #[requires(valid_addr(sc, a))]
@@ -661,7 +571,6 @@ pub fn lemma_upto_step_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Sc
     lemma_same_cmd_r(cat, rules, st, sc, a)
 }
 
-/// After the last command of a pipeline comes the next link.
 #[cfg(creusot)]
 #[logic]
 #[requires(0 <= i && i < sc.items@.len() && 0 <= k && k <= sc.items@[i].rest@.len())]
@@ -680,7 +589,6 @@ pub fn lemma_upto_link_r(
 ) {
 }
 
-/// After the last link of an item comes the next item.
 #[cfg(creusot)]
 #[logic]
 #[requires(0 <= i && i < sc.items@.len())]
@@ -691,7 +599,6 @@ pub fn lemma_upto_link_r(
 #[ensures(strict_upto(st, sc, i, sc.items@[i].rest@.len() + 1, 0) == strict_upto(st, sc, i + 1, 0, 0))]
 pub fn lemma_upto_item_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Script, i: Int) {}
 
-/// Nothing precedes the first position; everything precedes the end.
 #[cfg(creusot)]
 #[logic]
 #[ensures(!ask_r_upto(cat, rules, st, sc, 0, 0, 0) && !forgiven_upto(cat, st, sc, 0, 0, 0)
@@ -701,26 +608,16 @@ pub fn lemma_upto_item_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Sc
 #[ensures(forgiven_upto(cat, st, sc, sc.items@.len(), 0, 0) == any_forgiven(cat, st, sc))]
 pub fn lemma_upto_ends_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Script) {}
 
-// ---------------------------------------------------------------------------
-// The verdict
-// ---------------------------------------------------------------------------
-
 /// Proof that a script may run without asking because it is assumed to run
-/// sandboxed (P4): only [`decide_relaxed`] builds one. Some command of the
-/// script is forgiven, no command is strict, and the relaxed decision is
-/// Allow.
+/// sandboxed (P4): only [`decide_relaxed`] builds one.
 #[cfg_attr(not(creusot), derive(Debug))]
 pub struct Relaxed {
     _sealed: (),
-    /// The script, unchanged.
     pub(crate) script: Script,
-    /// The catalog the script was checked against (ghost).
     #[cfg(creusot)]
     pub(crate) cat: Snapshot<Catalog>,
-    /// The rules the script was checked against (ghost).
     #[cfg(creusot)]
     pub(crate) rules: Snapshot<Seq<Rule>>,
-    /// The strict heads the script was checked against (ghost).
     #[cfg(creusot)]
     pub(crate) strict: Snapshot<StrictHeads>,
 }
@@ -766,7 +663,6 @@ pub enum RelaxedVerdict {
     Block(Script, Reason),
 }
 
-/// The decision a relaxed verdict stands for.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn rverdict_decision(v: RelaxedVerdict) -> Decision {
@@ -778,7 +674,6 @@ pub fn rverdict_decision(v: RelaxedVerdict) -> Decision {
     }
 }
 
-/// The script a relaxed verdict owns.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn rverdict_script(v: RelaxedVerdict) -> Script {
@@ -803,14 +698,6 @@ impl RelaxedVerdict {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Program side
-// ---------------------------------------------------------------------------
-
-/// What the relaxed scan has found: the first Block reason, the first
-/// Ask-level reason of a command that is not forgiven, whether a
-/// working-directory change was seen, whether a forgiven command was seen,
-/// and whether a strict command was seen.
 struct RScan {
     block: Option<Reason>,
     ask: Option<Reason>,
@@ -819,7 +706,6 @@ struct RScan {
     strict: bool,
 }
 
-/// `st` is the scan state just before position `(i, k, c)`.
 #[cfg(creusot)]
 #[logic]
 fn scan_at_r(
@@ -839,8 +725,6 @@ fn scan_at_r(
         && st.strict == strict_upto(strict, sc, i, k, c)
 }
 
-/// Scans one simple command like `scan_simple`, but a forgiven command
-/// contributes no Ask and sets `forgiven`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures((result.block != None) == exists<r> 0 <= r && r < rules@.len()
     && rules@[r].outcome == Outcome::Block && sel_hit(cat.rows@, rules@[r], s.words@, piped)))]
@@ -873,7 +757,6 @@ fn scan_simple_r(
     }
 }
 
-/// Scans the pipeline at item `i`, link `link`, carrying the state `st`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(i@ < sc.items@.len() && link@ <= sc.items@[i@].rest@.len()))]
 #[cfg_attr(creusot, requires(scan_at_r(st, *cat, rules@, *strict, *sc, i@, link@, 0)))]
@@ -931,9 +814,8 @@ fn scan_pipeline_r(
 /// decision is `decision_relaxed`, and every arm returns the script
 /// unchanged.
 ///
-/// `Allow` only when every command is covered; the decision is then
-/// [`decide`]'s, as it is whenever some command is strict. `Relaxed` when
-/// some command is forgiven, no command is strict and nothing else asks.
+/// `Allow` only when every command is covered; `Relaxed` when some command
+/// is forgiven, no command is strict and nothing else asks.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(rverdict_decision(result) == decision_relaxed(*cat, rules@, *strict, sc)))]
 #[cfg_attr(creusot, ensures(rverdict_script(result) == sc))]
@@ -1012,7 +894,6 @@ pub fn decide_relaxed(
     via_decide(cat, rules, sc)
 }
 
-/// [`decide`]'s verdict as a relaxed verdict.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(rverdict_decision(result) == decision_of(*cat, rules@, sc)))]
 #[cfg_attr(creusot, ensures(rverdict_script(result) == sc))]
@@ -1116,7 +997,6 @@ mod tests {
             RelaxedVerdict::Relaxed(_)
         ));
         assert_eq!(go(&["pnpm", "install"]).decision(), Decision::Allow);
-        // A strict head anywhere, a known head, or a Block hit keeps it.
         assert!(matches!(go(&["pnpm", "git"]), RelaxedVerdict::Ask(..)));
         assert!(matches!(go(&["ghq", "get"]), RelaxedVerdict::Ask(..)));
         assert!(matches!(go(&["ls", "--bogus"]), RelaxedVerdict::Ask(..)));

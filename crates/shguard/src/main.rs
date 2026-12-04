@@ -1,7 +1,5 @@
-//! The `shguard` binary and its composition root: it reads argv, the
-//! environment, files and stdin, calls the library, and writes the result.
-//! Nothing below this file touches the environment; the decision log's file
-//! checks and timeout live in `shguard::decision_log`.
+//! The `shguard` binary and its composition root. Nothing below this file
+//! touches the environment.
 
 use std::ffi::OsString;
 use std::io::{IsTerminal, Read, Write};
@@ -33,7 +31,6 @@ usage: shguard                          run as a Claude Code PreToolUse hook (JS
 /// wrongly. Claude Code treats 2 as blocking.
 const EXIT_BLOCK: u8 = 2;
 
-/// Why a [`Location::Relative`] path is refused.
 const RELATIVE_PATH_MESSAGE: &str = "SHGUARD_CONFIG must be an absolute path";
 
 fn main() -> ExitCode {
@@ -76,12 +73,9 @@ fn is_option(arg: &OsString) -> bool {
     arg.to_string_lossy().starts_with('-')
 }
 
-/// What `shguard check` does with a load that succeeded with warnings.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Warnings {
-    /// Print them and exit 0.
     Report,
-    /// Print them and exit 1 (`--deny-warnings`).
     Deny,
 }
 
@@ -91,8 +85,6 @@ impl Warnings {
     }
 }
 
-/// `shguard check` after the optional `--deny-warnings`: `rest` is either
-/// `--config [<path>]` or catalog files.
 fn check_command(rest: &[OsString], warnings: Warnings, location: Location) -> ExitCode {
     match rest {
         [flag] if flag == "--config" => {
@@ -114,9 +106,6 @@ fn check_command(rest: &[OsString], warnings: Warnings, location: Location) -> E
     }
 }
 
-/// `shguard report`: counts the decision log at `path` by class on stdout.
-/// A log it cannot read, or a report it cannot write (a closed pipe), is
-/// reported on stderr and exits 1.
 fn report_log(path: &Path, text: report::CommandText) -> ExitCode {
     let counted = std::fs::File::open(path)
         .map(std::io::BufReader::new)
@@ -153,8 +142,6 @@ fn usage_error() -> ExitCode {
     ExitCode::from(EXIT_BLOCK)
 }
 
-/// Hook mode: exit 0 once the answer is written and flushed, 2 if it cannot
-/// be written.
 fn hook(location: Location) -> ExitCode {
     if std::io::stdin().is_terminal() {
         return usage_error();
@@ -220,10 +207,8 @@ fn hook(location: Location) -> ExitCode {
     }
 }
 
-/// How long the hook waits for the decision log before it exits anyway.
 const LOG_WAIT: Duration = Duration::from_millis(500);
 
-/// Logs one answer: builds the line, then appends it within [`LOG_WAIT`].
 fn log_answer(
     path: &Path,
     command: Option<&str>,
@@ -243,8 +228,6 @@ fn log_answer(
     decision_log::log_bounded(LOG_WAIT, move || decision_log::append(&owned, &line))
 }
 
-/// `shguard init`: writes the config to where the hook will look for it,
-/// never over an existing file, and prints the settings.json hook entry.
 fn init_config(location: Location) -> ExitCode {
     let mut err = std::io::stderr().lock();
     let path = match location {
@@ -307,7 +290,6 @@ fn init_config(location: Location) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Reads the config at `location` and merges it with the embedded catalog.
 /// Only a missing file at the default path means "no config".
 fn load_settings(location: Location) -> Result<Settings, Failed> {
     let (path, optional) = match location {
@@ -338,8 +320,6 @@ fn load_settings(location: Location) -> Result<Settings, Failed> {
     }
 }
 
-/// Says so when `check --config` has no file to read, so an exit 0 is not
-/// mistaken for a checked config.
 fn note_embedded_only(location: &Location, err: &mut impl Write) {
     match location {
         Location::Default(p)
@@ -361,10 +341,8 @@ fn note_embedded_only(location: &Location, err: &mut impl Write) {
     }
 }
 
-/// `shguard check --config`: loads the config as the hook does and prints each
-/// problem on its own line. `decision_log` is checked only for being absolute:
-/// a path the hook cannot write passes and fails only when the hook writes it.
-/// Under [`Warnings::Deny`] a load with warnings exits 1.
+/// `decision_log` is checked only for being absolute: a path the hook cannot
+/// write passes and fails only when the hook writes it.
 fn check_config(location: Location, warnings: Warnings, err: &mut impl Write) -> ExitCode {
     match load_settings(location) {
         Ok(s) => {
@@ -401,10 +379,8 @@ fn check_config(location: Location, warnings: Warnings, err: &mut impl Write) ->
     }
 }
 
-/// Loads the catalog files and prints each problem on its own line. If a file
-/// cannot be read the catalog is not loaded, since the missing rows would
-/// only produce follow-on errors. Under [`Warnings::Deny`] a load with
-/// warnings exits 1.
+/// If a file cannot be read the catalog is not loaded, since the missing rows
+/// would only produce follow-on errors.
 fn check(files: &[PathBuf], warnings: Warnings, err: &mut impl Write) -> ExitCode {
     let mut texts = Vec::new();
     let mut failed = false;

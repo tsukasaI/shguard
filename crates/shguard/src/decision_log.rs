@@ -1,12 +1,9 @@
 //! The opt-in decision log: one JSON object per Bash decision, appended as
-//! one line to the file `decision_log` names. `main` chooses the path and the
-//! time; this module reads nothing from the environment.
+//! one line to the file `decision_log` names.
 //!
 //! A line holds the command text as the hook received it, so the file can
-//! hold secrets that were typed on a command line. It records what shguard
-//! answered, with a stable `class` name for the path that produced the
-//! answer (see `decision_class`); it says nothing about whether a command is
-//! harmless. `shguard report` counts the classes without printing commands.
+//! hold secrets that were typed on a command line. It says nothing about
+//! whether a command is harmless.
 
 use std::fs;
 use std::io::{self, Write};
@@ -20,8 +17,6 @@ use serde_json::{Value, json};
 use crate::decision_class::DecisionClass;
 use crate::hook::{Response, WireDecision};
 
-/// The log line for one answer without a `class` field (the shape older
-/// versions wrote), or `None` when there is nothing to log.
 #[cfg(test)]
 fn entry(unix_secs: u64, command: Option<&str>, response: &Response) -> Option<Value> {
     let mut line = entry_classified(unix_secs, command, response, DecisionClass::Allow)?;
@@ -33,8 +28,6 @@ fn entry(unix_secs: u64, command: Option<&str>, response: &Response) -> Option<V
 
 /// The log line for one answer with the stable `class` name of the decision,
 /// or `None` when there is nothing to log (a non-Bash tool gets no decision).
-/// `unix_secs` is the time of the answer; `command` is the Bash command, if the
-/// input had one.
 #[must_use]
 pub fn entry_classified(
     unix_secs: u64,
@@ -61,10 +54,8 @@ pub fn line(entry: &Value) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// Appends `line` to the log at `path`. Only a regular file that is the path
-/// itself (not reached through a symlink, with no other hard link) is
-/// written, and a file left readable by others is made private first; the
-/// directory must already exist.
+/// Appends `line` to the log at `path`; the directory must already exist. A
+/// file left readable by others is made private first.
 ///
 /// # Errors
 ///
@@ -120,8 +111,6 @@ pub fn append(path: &Path, line: &[u8]) -> io::Result<()> {
     file.write_all(line)
 }
 
-/// ELOOP (a symlink swapped in after the check) and ENXIO (a FIFO with no
-/// reader) become the same refusal as the checks in [`append`].
 fn refuse_open_error(e: io::Error) -> io::Error {
     #[cfg(unix)]
     {
@@ -141,7 +130,6 @@ fn refuse_open_error(e: io::Error) -> io::Error {
     e
 }
 
-/// The opened file is the file at the path: same device and inode.
 #[cfg(unix)]
 fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
     use std::os::unix::fs::MetadataExt;
@@ -281,7 +269,6 @@ mod tests {
         ok(fs::write(&b, ""));
         let (ma, mb) = (ok(fs::metadata(&a)), ok(fs::metadata(&b)));
         assert!(same_file(&ma, &ma));
-        // The swapped-in file (TOCTOU) is a different inode.
         assert!(!same_file(&ma, &mb));
         // A second name for the same inode is `append`'s nlink check, not this.
         ok(fs::hard_link(&a, dir.path().join("c")));

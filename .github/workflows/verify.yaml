@@ -3,9 +3,8 @@ name: verify
 on:
   pull_request:
     # edited: a re-run reuses the old event payload, so without it a fixed PR
-    # body cannot clear the P2 audit check (#1258). Every edit (title, body or
-    # base branch) starts a new run, which restarts rust and proofs, and
-    # cancel-in-progress cancels a run still in flight (#1305).
+    # body cannot clear the P2 audit check (#1258). Every edit starts a new run
+    # and cancel-in-progress cancels one in flight (#1305).
     types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
@@ -27,10 +26,8 @@ jobs:
           persist-credentials: false
           # The P2 audit step diffs against the PR base.
           fetch-depth: 0
-      # A PR that changes a catalog row, or how the loader or kernel reads one,
-      # needs a filled "## P2 audit" section (#1258; CLAUDE.md, "Tests and
-      # catalog"). The PR body is untrusted text: it reaches the script only
-      # through env, never through an expression inside run.
+      # The PR body is untrusted text: it reaches the script only through env,
+      # never through an expression inside run.
       - name: P2 audit section is filled
         if: github.event_name == 'pull_request'
         env: { PR_BODY: "${{ github.event.pull_request.body }}", BASE_SHA: "${{ github.event.pull_request.base.sha }}" }
@@ -42,11 +39,10 @@ jobs:
             echo "no catalog, loader or kernel path changed; P2 audit not required"
             exit 0
           fi
-          # Lines after the heading up to the next "## ", HTML comments
-          # (multi-line too) and bare-URL lines (the session-URL footer) dropped,
-          # surrounding whitespace trimmed. There is no pipefail here: only
-          # perl's exit status counts, and an awk or tr failure reads as an
-          # empty section, which fails closed. awk still reads all its input.
+          # No pipefail here: only perl's exit status counts, so an awk or tr
+          # failure reads as an empty section, which fails closed. awk still
+          # reads all its input. Bare-URL lines are dropped so the session-URL
+          # footer alone does not count as a filled section.
           section=$(printf '%s\n' "$PR_BODY" | tr -d '\r' \
             | awk '/^## P2 audit[[:space:]]*$/ && !done { on = 1; next } on && /^## / { on = 0; done = 1 } on { print }' \
             | perl -0pe 's/<!--.*?-->//gs; s{^[ \t]*https?://\S+[ \t]*$}{}mg; s/\A\s+//; s/\s+\z//')
@@ -72,16 +68,14 @@ jobs:
           git ls-files --error-unmatch acceptance/baseline/old_ask_new_allow.jsonl > /dev/null || exit 1
           out=$(git status --porcelain -- acceptance/) || exit 1
           test -z "$out" || { echo "::error::the soft report changed files under acceptance/"; echo "$out"; exit 1; }
-      # The spike has its own lockfile. A nix-form one, with no source or
-      # checksum for creusot-std, must not land there either (#1020).
+      # The spike has its own lockfile; a nix-form one (no source or checksum
+      # for creusot-std) must not land there either (#1020).
       - name: Spike lockfile is the registry form
         run: cargo metadata --locked --format-version 1 --manifest-path spikes/lattice/Cargo.toml > /dev/null
       - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
         with:
           command: check
 
-  # Creusot runs on its own nightly toolchain from the flake; production code
-  # stays on stable (the `rust` job).
   proofs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -104,31 +98,22 @@ jobs:
       # nothing. The token is this job's read-only one on a public repo, and it
       # grants nothing beyond a higher rate limit (#1016).
       - uses: cachix/install-nix-action@a49548c11d9846ad46ecc0115273879b045f001c # v31.10.7
-      # The Creusot overlay (creusot-rustc, why3, the solvers) has no binary
-      # cache and takes about 70 minutes to build from source, so /nix is kept
-      # in the Actions cache keyed by the flake (#1014). Runs restore an exact
-      # or newest-prefix match. Only pushes to main save (#1052), so nothing a
-      # PR builds is ever restored. A PR that bumps the flake rebuilds on
-      # each run.
+      # The Creusot overlay has no binary cache and takes about 70 minutes to
+      # build from source, so /nix is kept in the Actions cache keyed by the
+      # flake (#1014). Only pushes to main save (#1052), so nothing a PR
+      # builds is ever restored.
       - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         with:
           primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-
           save: ${{ github.event_name == 'push' }}
-      # verif/ is not committed (#1005), so CI translates from source. Solver
-      # versions are pinned by flake.lock, and why3find.json selects the
-      # provers, tactics and the fast timeout; PROVER_TIME (job env) sets the
-      # main one.
-      #
-      # Solver results are reused from why3find's cache (.why3find/). It holds
-      # per-prover {status, time} entries keyed by goal digest, so a changed
-      # goal is always proved again, but one forged "Valid" entry fakes a
-      # proof. So the cache comes only from the artifact that main's last
-      # green push run uploaded (#1052). Every run, PR or main, restores that
-      # one and nothing else. PR runs never upload it. Never run PR code in a
-      # workflow that runs in main's ref context (pull_request_target,
-      # workflow_run, schedule). A missing artifact only means proving from
-      # scratch.
+      # verif/ is not committed (#1005), so CI translates from source.
+      # why3find's cache (.why3find/) holds per-prover {status, time} entries
+      # keyed by goal digest: a changed goal is always proved again, but one
+      # forged "Valid" entry fakes a proof. So the cache comes only from the
+      # artifact that main's last green push run uploaded (#1052); PR runs
+      # never upload it. Never run PR code in a workflow that runs in main's
+      # ref context (pull_request_target, workflow_run, schedule).
       # The artifact name carries the solver and prover setup, so results
       # from another flake or why3find.json are never mixed in. PROVER_TIME
       # is left out: a cached timeout under a lower limit is proved again, and
@@ -148,9 +133,6 @@ jobs:
           else
             echo "no $WHY3FIND_ARTIFACT from main; proving from scratch"
           fi
-      # rust-toolchain.toml pins the `rust` job and the release build to the
-      # devShell's rustc (#1013). This step fails when a flake bump moves
-      # only one of them.
       - name: Toolchain parity
         run: |
           want=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)

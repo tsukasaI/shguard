@@ -1,14 +1,8 @@
-# The embedded git catalog: read-only subcommands, the local writes `add`,
-# `commit`, `switch`, `stash` and `remote` (list and `prune`), and `fetch`
-# and `push`.
+# git has one implementation and parses options with parse-options (options
+# may follow operands, `--opt=value`, `--` ends options). A long option
+# matches by its full name only: git accepts abbreviations (`--out` for
+# `--output`), which are Unknown here.
 #
-# git has one implementation, parses options with parse-options (options
-# may follow operands, `--opt=value`, `--` ends options), and the rows cite
-# its own documentation. A long option matches by its full name only: git
-# accepts abbreviations (`--out` for `--output`), which are Unknown here.
-# An option a row lacks makes the command Unknown, hence asked.
-#
-# Allow means the parser and catalog read the whole command, nothing more.
 # git also reads repo-local config and hooks (`core.pager`, `core.fsmonitor`,
 # `diff.external`, `diff.<driver>.textconv`): that is the environment
 # assumption P3, not something a row can check.
@@ -18,13 +12,13 @@
 # `-c`, `--git-dir`, `--work-tree`, `--no-pager`, `--exec-path`) changes the
 # directory, the config or the program run, so `git -C /x status` is Unknown
 # and asked. `cwd_sensitive` asks `cd /x && git status` the same way: git
-# reads `/x`'s `.git/config`. Every row below sets it too, as the loader
-# requires. The row takes no operand either, so any subcommand without a
-# row below (`reset`, `clean`, `checkout`, `restore`, `rebase`, ...) is
-# Unknown and asked; they have no rows, hence no rules. `checkout` and
-# `restore` stay out because a row cannot require an option: `git checkout
-# -b x` and `git restore --staged f` are harmless, but `git checkout f` and
-# `git restore f` throw away local changes. Use `git switch -c` instead.
+# reads `/x`'s `.git/config`. The row takes no operand either, so any
+# subcommand without a row below (`reset`, `clean`, `checkout`, `restore`,
+# `rebase`, ...) is Unknown and asked; they have no rows, hence no rules.
+# `checkout` and `restore` stay out because a row cannot require an option:
+# `git checkout -b x` and `git restore --staged f` are harmless, but
+# `git checkout f` and `git restore f` throw away local changes. Use
+# `git switch -c` instead.
 [[row]]
 key = ["git"]
 source = "https://git-scm.com/docs/git"
@@ -1308,7 +1302,6 @@ long = "index"
 short = "q"
 long = "quiet"
 
-# Hints only add text to the reason of an Unknown command.
 [[hint]]
 key = ["git", "checkout"]
 text = "git checkout has no row because `git checkout <path>` discards local changes; use git switch (-c creates a branch)"
@@ -1317,9 +1310,6 @@ text = "git checkout has no row because `git checkout <path>` discards local cha
 key = ["git", "restore"]
 text = "git restore has no row because `git restore <path>` discards local changes"
 
-# Rules. A rule only raises a decision.
-
-# A forced push can overwrite remote history.
 [[rule]]
 id = "git-push-force"
 key = ["git", "push"]
@@ -1327,7 +1317,6 @@ opts = [["-f", "--force"]]
 outcome = "block"
 reason = "a forced push can overwrite remote history"
 
-# `+refspec` forces that one update, like --force.
 [[rule]]
 id = "git-push-plus-refspec"
 key = ["git", "push"]
@@ -1335,7 +1324,6 @@ targets = [{ pat = "+", kind = "prefix" }]
 outcome = "block"
 reason = "a `+` refspec forces that update, like --force"
 
-# A lease check is weaker than a plain push but still rewrites history.
 [[rule]]
 id = "git-push-force-with-lease"
 key = ["git", "push"]
@@ -1343,7 +1331,6 @@ opts = [["--force-with-lease", "--force-if-includes"]]
 outcome = "ask"
 reason = "a lease push still rewrites remote history"
 
-# `:ref` deletes the remote ref.
 [[rule]]
 id = "git-push-delete-refspec"
 key = ["git", "push"]
@@ -1351,12 +1338,11 @@ targets = [{ pat = ":", kind = "prefix" }]
 outcome = "ask"
 reason = "a `:ref` refspec deletes the remote ref"
 
-# A URL remote sends the commits to a host or path the repository's remotes
-# may not name. The kernel compares normalized words, so `https://h/r` is
-# matched as `https:/h/r` and the targets are written as `https:`.
-# `file://` reaches any local path, like the absolute-path rule below.
-# Not covered: the scp form `user@host:path` and other `<scheme>://`
-# remotes run through a `git-remote-<scheme>` helper; no prefix names them.
+# The kernel compares normalized words, so `https://h/r` is matched as
+# `https:/h/r` and the targets are written as `https:`. `file://` reaches any
+# local path, like the absolute-path rule below. Not covered: the scp form
+# `user@host:path` and other `<scheme>://` remotes run through a
+# `git-remote-<scheme>` helper; no prefix names them.
 [[rule]]
 id = "git-push-url-remote"
 key = ["git", "push"]
@@ -1374,7 +1360,6 @@ targets = [
 outcome = "ask"
 reason = "the remote is a URL rather than a configured remote name"
 
-# `ext::cmd` is a remote helper that runs a command.
 [[rule]]
 id = "git-push-ext-remote"
 key = ["git", "push"]
@@ -1382,8 +1367,6 @@ targets = [{ pat = "ext::", kind = "prefix" }]
 outcome = "ask"
 reason = "an `ext::` remote runs a command"
 
-# Fetching from `ext::cmd` runs the command when `protocol.ext.allow` is set.
-# A URL remote downloads from a host the repository's remotes may not name.
 # Not covered, as for push: the scp form `user@host:path` and other
 # `<helper>::` remotes.
 [[rule]]
@@ -1424,7 +1407,6 @@ targets = [
 outcome = "ask"
 reason = "an `ext::` remote runs a command; a URL is not a configured remote name: name the remote"
 
-# A `+` refspec after `--` force-updates a local ref.
 [[rule]]
 id = "git-fetch-plus-refspec"
 key = ["git", "fetch"]
@@ -1432,10 +1414,9 @@ targets = [{ pat = "+", kind = "prefix" }]
 outcome = "ask"
 reason = "a `+` refspec force-updates a local ref"
 
-# A path with a credential segment, as for the core readers (#1113):
-# `git add .env`, `git add -N .env` and `git log -p -- .env` would put the
-# file where `git log -p` and `git diff --cached` print it. The targets are
-# the same as those of `cat-ask-credential-dirs` in core.toml.
+# Same targets as `cat-ask-credential-dirs` in core.toml (#1113): `git add .env`,
+# `git add -N .env` and `git log -p -- .env` would put the file where
+# `git log -p` and `git diff --cached` print it.
 [[rule]]
 id = "git-ask-credential-dirs"
 key = ["git"]
@@ -1474,13 +1455,11 @@ targets = [
   { pat = ".env_", kind = "component_prefix" },
 ]
 
-# An absolute or `~` path (a local remote, a file outside the repository,
-# an `-X` exclude file) is asked: `git diff ~/.ssh/k /dev/null` outside a
-# repository prints the file. The `literal_tilde` target is the quoted `~`
-# word (`git push '~/x'`), which the shell leaves alone and git expands as a
-# repository path; it also asks a quoted `~` pathspec that git does not
-# expand. A relative local remote (`git push sub/repo main`,
-# `git push . main:x`) is not: a target cannot tell it from a refspec.
+# The `literal_tilde` target is the quoted `~` word (`git push '~/x'`), which
+# the shell leaves alone and git expands as a repository path; it also asks a
+# quoted `~` pathspec that git does not expand. A relative local remote
+# (`git push sub/repo main`, `git push . main:x`) is not asked: a target
+# cannot tell it from a refspec.
 [[rule]]
 id = "git-absolute-path"
 key = ["git"]
@@ -1492,15 +1471,11 @@ targets = [
 outcome = "ask"
 reason = "git is asked for absolute and `~` paths; use a path relative to the repository"
 
-# A word that starts with `:` is an index blob (`git show :.env`, `:0:.env`)
-# or a magic pathspec (`:(icase).ENV`, `:(literal).env`, `:(top).env`, `:!x`)
-# that the credential rule cannot read as a path. Key `["git"]`, like the two
-# rules above, so it applies wherever a git row reads a path-role word
-# (operands, `--` pathspecs, the ls-files `-X` value); not inert option values
-# or the `git stash show|pop|apply` operand. It also asks `:/msg`,
-# `git fetch origin :x` and exclude pathspecs. Not covered: a `<rev>:<path>`
-# word with the credential name right after the colon (`HEAD:.env`) and a
-# quoted glob pathspec (`.en*`).
+# Key `["git"]`, like the two rules above, so it applies wherever a git row
+# reads a path-role word (operands, `--` pathspecs, the ls-files `-X` value);
+# not inert option values or the `git stash show|pop|apply` operand. Not
+# covered: a `<rev>:<path>` word with the credential name right after the
+# colon (`HEAD:.env`) and a quoted glob pathspec (`.en*`).
 [[rule]]
 id = "git-colon-word"
 key = ["git"]

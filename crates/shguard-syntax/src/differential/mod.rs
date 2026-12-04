@@ -1,24 +1,16 @@
 //! Differential tests for assumption P1: for every input that [`parse`]
-//! accepts, three independent oracles must read the same AST as we do.
+//! accepts, the oracles must read the same AST as we do.
 //!
-//! - `brush` compares against `brush-parser` (pure Rust, runs in the normal
-//!   test run);
-//! - `shfmt` compares against `shfmt -ln bash --to-json`;
-//! - `bash` runs `bash -n` and requires exit status 0;
-//! - `argv` asks bash 5 for the argv of every simple command and compares it
-//!   with the words in our AST (see that module for why nothing executes).
-//!
-//! The last three are `#[ignore]`d because they need the tools from the flake
-//! devShell: run them with
+//! The `shfmt`, `bash` and `argv` oracles are `#[ignore]`d because they need
+//! the tools from the flake devShell: run them with
 //! `nix develop -c cargo test -p shguard-syntax --locked -- --include-ignored --nocapture`
 //! (`--nocapture`, because a failing test under the devShell aborts and loses
-//! the captured panic message).
-//! When run, a missing tool is a failure, not a skip.
+//! the captured panic message). When run, a missing tool is a failure, not a
+//! skip.
 //!
-//! Both our AST and each oracle's tree are mapped into the canonical
-//! [`Shape`] and compared with equality. An oracle that cannot express
-//! something we accepted (an unmappable node, a parse error) is a
-//! disagreement too. Inputs the parser rejects are not compared.
+//! An oracle that cannot express something we accepted (an unmappable node, a
+//! parse error) is a disagreement too. Inputs the parser rejects are not
+//! compared.
 
 mod argv;
 mod bash;
@@ -35,10 +27,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// Generated scripts per oracle.
 const GENERATED: usize = 256;
 
-/// A script in the canonical form.
 type Shape = Vec<AndOrS>;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -80,8 +70,6 @@ fn fd_digits(text: &[u8]) -> Option<u8> {
     std::str::from_utf8(text).ok()?.parse().ok()
 }
 
-/// `from>&to` as one of the four accepted redirects; any other descriptor
-/// pair is outside the subset.
 fn redir_dup(from: u8, to: u8) -> Result<Redir, String> {
     match (from, to) {
         (2, 1) => Ok(Redir::ErrToOut),
@@ -90,7 +78,6 @@ fn redir_dup(from: u8, to: u8) -> Result<Redir, String> {
     }
 }
 
-/// `fd>/dev/null` as one of the four accepted redirects.
 fn redir_dev_null(fd: u8) -> Result<Redir, String> {
     match fd {
         1 => Ok(Redir::OutDevNull),
@@ -99,7 +86,6 @@ fn redir_dev_null(fd: u8) -> Result<Redir, String> {
     }
 }
 
-/// `[A-Za-z_][A-Za-z0-9_]*`
 fn is_name(text: &[u8]) -> bool {
     match text.split_first() {
         Some((first, rest)) => {
@@ -116,8 +102,7 @@ enum Conn {
     Or,
 }
 
-/// Merges adjacent literals and drops empty ones, except that a word with no
-/// other content stays `[Lit([])]` (`''` is a word).
+/// A word with no other content stays `[Lit([])]` (`''` is a word).
 fn canon(parts: Vec<CPart>) -> Vec<CPart> {
     let mut out: Vec<CPart> = Vec::new();
     for part in parts {
@@ -178,8 +163,6 @@ fn ours(script: &Script) -> Shape {
     script.items().iter().map(ours_and_or).collect()
 }
 
-/// Bytes of `raw` with the shell's quote removal for unquoted text: `\c`
-/// gives `c` and backslash-newline disappears.
 fn unescape_unquoted(raw: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut bytes = raw.iter().copied();
@@ -197,9 +180,6 @@ fn unescape_unquoted(raw: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Bytes of `raw` with the quote removal for double-quoted text: only
-/// `\$`, `` \` ``, `\"` and `\\` lose the backslash, and backslash-newline
-/// disappears.
 fn unescape_double(raw: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut i = 0;
@@ -219,16 +199,13 @@ fn unescape_double(raw: &[u8]) -> Vec<u8> {
     out
 }
 
-/// One input of the corpus together with our shape for it.
 struct Case {
     input: String,
     ours: Shape,
 }
 
-/// The accepted inputs and how many each source supplied.
 struct Corpus {
     cases: Vec<Case>,
-    /// Lines in `acceptance/*.jsonl`, and those we accept.
     acceptance_total: usize,
     acceptance_accepted: usize,
     edge_total: usize,
@@ -260,9 +237,6 @@ fn acceptance_commands() -> Vec<String> {
     commands
 }
 
-/// Hand-written inputs for the constructs where bash and a hasty parser
-/// differ: quoting, escapes, expansions, tildes, redirect placement, IO
-/// numbers, separators, reserved-looking words and non-ASCII.
 const EDGE: &[&str] = &[
     "",
     "\n\n",
@@ -494,8 +468,6 @@ fn corpus() -> Corpus {
 }
 
 impl Corpus {
-    /// Prints the counts and fails when the corpus is too thin to mean
-    /// anything.
     fn report(&self, oracle: &str) {
         eprintln!(
             "{oracle}: acceptance {}/{} accepted, edge {}/{} accepted, generated {}; \
@@ -511,8 +483,6 @@ impl Corpus {
         assert!(self.edge_accepted > 0, "no edge input parsed");
     }
 
-    /// Compares every case against `oracle_shape` and fails with every
-    /// disagreement at once.
     fn check(&self, oracle: &str, oracle_shape: impl Fn(&str) -> Result<Shape, String>) {
         let mut failures = Vec::new();
         for case in &self.cases {
@@ -539,10 +509,6 @@ impl Corpus {
     }
 }
 
-/// Runs the tool at the absolute path `program` with `input` on stdin, in a
-/// cleared environment with a temporary `HOME` and working directory and
-/// `LC_ALL=C`, and returns its output. Panics when the program cannot be
-/// started: a missing tool is a failure.
 fn run(program: &Path, args: &[&str], input: &str) -> std::process::Output {
     let home = tempfile::tempdir().expect("temporary HOME");
     let cwd = tempfile::tempdir().expect("temporary working directory");
@@ -566,10 +532,8 @@ fn is_executable(path: &Path) -> bool {
             .is_ok_and(|meta| meta.permissions().mode() & 0o111 != 0)
 }
 
-/// `name` as an absolute path to an executable file: a name with a `/` is made
-/// absolute, any other is searched in the absolute entries of the test
-/// process's own `PATH`. It must be resolved before the tool runs, because the
-/// tool's own environment is cleared and has no `PATH`.
+/// The name must be resolved before the tool runs, because the tool's own
+/// environment is cleared and has no `PATH`.
 fn tool_program(name: &str) -> PathBuf {
     if name.contains('/') {
         let path = std::path::absolute(name)
@@ -589,7 +553,6 @@ fn tool_program(name: &str) -> PathBuf {
         .unwrap_or_else(|| panic!("{name} not found on PATH (use `nix develop`)"))
 }
 
-/// The bash the oracles use: `SHGUARD_DIFF_BASH`, else `bash`.
 fn bash_program() -> PathBuf {
     tool_program(&std::env::var("SHGUARD_DIFF_BASH").unwrap_or_else(|_| "bash".to_string()))
 }
@@ -608,8 +571,6 @@ fn require_bash5(program: &Path) {
     );
 }
 
-/// Runs `command` (named `program` in messages) with `input` on stdin, kills
-/// it after [`TIMEOUT`] and returns its output.
 fn run_command(mut command: Command, program: &str, input: &str) -> std::process::Output {
     let mut child = command
         .stdin(Stdio::piped())
@@ -656,5 +617,4 @@ fn run_command(mut command: Command, program: &str, input: &str) -> std::process
     }
 }
 
-/// How long a spawned tool may run on one input.
 const TIMEOUT: Duration = Duration::from_secs(10);

@@ -1,14 +1,8 @@
-//! (d) Sealed witness: an `Allow` verdict can only be built by `certify`,
-//! and its type invariant carries the proof that every word is literal.
-
 #[cfg(creusot)]
 use crate::words::words_lit;
 use crate::words::{Word, all_lit};
 use creusot_std::prelude::*;
 
-/// Proof-carrying token. `_sealed` is private, so no code outside this
-/// module can construct one; `words` is a ghost snapshot (zero-sized in a
-/// normal build) of the input `certify` checked.
 #[expect(
     clippy::manual_non_exhaustive,
     reason = "non_exhaustive seals only across crates; _sealed seals the module"
@@ -30,7 +24,6 @@ pub enum Verdict {
     Ask,
 }
 
-/// The only constructor of `Witness`.
 #[check(terminates)]
 #[ensures(match result {
     Some(w) => *w.words == ws@,
@@ -60,8 +53,6 @@ pub fn decide(ws: &[Word]) -> Verdict {
     }
 }
 
-/// Negative control (see `mutants.rs`): building a `Witness` without the
-/// `all_lit` check must fail its type invariant -> `vc_mutant_forge ✘`.
 #[cfg(all(creusot, shguard_mutants))]
 pub fn mutant_forge(ws: &[Word]) -> Witness {
     Witness {

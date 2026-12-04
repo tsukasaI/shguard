@@ -1,11 +1,6 @@
-//! The catalog files compiled into the binary.
-
 use super::{Origin, Source};
 
-/// The embedded default catalog: `core.toml` holds the shell builtins and
-/// the read-mostly tools, `git.toml` the read-only git subcommands and
-/// `push`, `gh.toml` the read-only gh subcommands and `cargo.toml` build,
-/// test, check, clippy, fmt and doc. Later parts add more files to this list.
+/// The embedded default catalog.
 pub const EMBEDDED: &[Source<'static>] = &[
     Source {
         origin: Origin::Embedded,

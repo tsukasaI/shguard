@@ -1,40 +1,9 @@
 //! The user config: where it lives, and the settings built from it and the
 //! embedded catalog.
 //!
-//! The file is TOML with `deny_unknown_fields`:
-//!
-//! ```toml
-//! ask_outcome = "deny"   # or "ask"; default "deny"
-//! decision_log = "/abs/path/decisions.jsonl"   # optional; off by default
-//!
-//! [sandbox]  # optional; turns the relaxed mode on (needs the harness sandbox)
-//! strict_heads = ["git", "gh"]   # non-empty bare names, never relaxed
-//!
-//! [[row]]    # exactly the catalog row schema; `source` is required
-//! [[rule]]   # exactly the catalog rule schema; outcome "block" or "ask"
-//! [[hint]]   # key and text: added to the reason of an Unknown command
-//! ```
-//!
-//! Rows and rules are merged with the embedded catalog through the same
-//! checks as every catalog file, so a duplicate key against an embedded row
-//! is a load error. A longer user key still shadows its parent for the
-//! commands it matches. A user `[[row]]` widens Allow and the user owns
-//! that; an Allow that only a user row gives says so in the hook reason. A
-//! row for a head that runs other code or has option syntax the grammar
-//! cannot express, and does not set `runs_code`, loads with a warning, which
-//! `shguard check` prints; the hook gives an Allow that needs such a row its
-//! own reason and class (`allow_user_code_row`). Under `ask_outcome = "ask"` an embedded Block holds
-//! only for commands the catalog covers: an unknown option makes the command
-//! uncovered, so it is an Ask. `SHGUARD_CONFIG` must be an absolute path.
 //! `decision_log` must be absolute (the only thing the loader checks) and its
 //! directory must exist (a missing one fails only when the hook writes the
-//! log); each line holds the command text, so the file can hold secrets that
-//! were typed on a command line. Keep the directory out of the agent's reach:
-//! a symlink at the file itself is refused, one higher up is followed. A 0.9
-//! config (`[[deny]]`, `[[ask]]`, ...) is a load error that says to migrate.
-//! To distrust a row, add a `[[rule]]` instead. A
-//! rule with a key and no `opts` or `targets` hits every command under that
-//! key, so `[[rule]] key = ["rm"] outcome = "ask"` makes every `rm` an Ask.
+//! log). A symlink at the file itself is refused, one higher up is followed.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -58,9 +27,8 @@ pub struct Settings {
     /// The merged catalog and rules.
     pub loaded: Loaded,
     /// The embedded rows and rules alone, kept only when the config adds a
-    /// `[[row]]`: without one, `loaded` already is the embedded catalog as
-    /// far as an Allow goes, so the hook needs no second catalog to tell a
-    /// user-row Allow from an embedded one.
+    /// `[[row]]`: without one, `loaded` already is the embedded catalog as far
+    /// as an Allow goes.
     pub embedded_only: Option<Loaded>,
     /// The merged catalog without the user rows that got a
     /// [`LoadWarning::CodeRunningHead`]; `None` when there are none.
@@ -179,8 +147,6 @@ pub fn settings(embedded: &[Source<'_>], config: Option<(&str, &str)>) -> Result
     })
 }
 
-/// The canonical head of a command name: the bytes after the last `/`, ASCII
-/// lowercased.
 fn canonical_head(word: &[u8]) -> Vec<u8> {
     let base = word.rsplit(|b| *b == b'/').next().unwrap_or_default();
     base.to_ascii_lowercase()
@@ -281,15 +247,12 @@ mod tests {
                 "{text}"
             );
         }
-        // Not TOML, or an unknown key that 0.9 did not have either: a
-        // plain TOML error.
         for text in ["this is = not toml [", "bogus = 1\n"] {
             assert!(
                 matches!(first_error(text), LoadError::Toml { .. }),
                 "{text}"
             );
         }
-        // A 0.9 config of comments only (what 0.9's init wrote) loads.
         assert!(settings(&[], Some(("c", "# [[deny]]\n# id = \"x\"\n"))).is_ok());
     }
 }
