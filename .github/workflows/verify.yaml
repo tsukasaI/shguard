@@ -97,7 +97,7 @@ jobs:
       # install-nix.sh falls back to it), so leaving that input empty changes
       # nothing. The token is this job's read-only one on a public repo, and it
       # grants nothing beyond a higher rate limit (#1016).
-      - uses: cachix/install-nix-action@a49548c11d9846ad46ecc0115273879b045f001c # v31.10.7
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       # The Creusot overlay has no binary cache and takes about 70 minutes to
       # build from source, so /nix is kept in the Actions cache keyed by the
       # flake (#1014). Only pushes to main save (#1052), so nothing a PR
