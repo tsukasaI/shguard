@@ -1,13 +1,7 @@
-//! (c') Arena encoding of a rose tree: children live at strictly later
-//! indices of one flat `Vec`, so the executable checker is two index loops
-//! (no recursion) and only the logic spec recurses, on `len - k`.
-
 use creusot_std::prelude::{vec, *};
 
 pub enum ArenaNode {
     Leaf(u8),
-    /// Children are `nodes[first .. first + len]`, all strictly after this
-    /// node's own index.
     Node {
         first: usize,
         len: usize,
@@ -23,8 +17,6 @@ pub fn leaf_ok(v: u8) -> bool {
     pearlite! { v@ < 10 }
 }
 
-/// Well-formedness: every child range is in bounds and strictly after its
-/// parent. This is what makes `ok_at` terminate.
 #[logic(open)]
 pub fn wf(s: Seq<ArenaNode>) -> bool {
     pearlite! {
@@ -35,7 +27,6 @@ pub fn wf(s: Seq<ArenaNode>) -> bool {
     }
 }
 
-/// Every leaf reachable from node `k` satisfies `leaf_ok`.
 #[logic(open)]
 #[requires(wf(s))]
 #[requires(0 <= k && k < s.len())]
@@ -50,9 +41,6 @@ pub fn ok_at(s: Seq<ArenaNode>, k: Int) -> bool {
     }
 }
 
-/// An ok node has only ok children. Definitional: the postcondition is
-/// `ok_at`'s own body unfolded once, so the empty body suffices; it exists
-/// to name the fact for callers, not as an induction.
 #[logic]
 #[requires(wf(s))]
 #[requires(0 <= k && k < s.len())]
@@ -63,13 +51,8 @@ pub fn ok_at(s: Seq<ArenaNode>, k: Int) -> bool {
 })]
 pub fn lemma_child_ok(s: Seq<ArenaNode>, k: Int) {}
 
-/// Bottom-up evaluation: `good[k]` is computed after every `good[c]` with
-/// `c > k`, so each node reads only already-final children.
-///
 /// Not `#[check(terminates)]`: `vec![false; n]` calls `std::vec::from_elem`,
-/// which 0.14 rejects in a terminates context ("called program function
-/// `std::vec::from_elem` in program (terminates) context"). Allocation is
-/// never `terminates` in creusot-std; the loop variants are still proved.
+/// which 0.14 rejects in a terminates context. The loop variants are still proved.
 #[requires(wf(tree.nodes@))]
 #[requires(tree.nodes@.len() > 0)]
 #[ensures(result == ok_at(tree.nodes@, 0))]

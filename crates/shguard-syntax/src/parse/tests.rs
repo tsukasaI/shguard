@@ -180,7 +180,6 @@ fn accepted_inputs() {
     }
 }
 
-/// `<parts> x` where the first word has several parts.
 fn split_if(parts: Vec<Part>) -> Script {
     script(vec![single(
         Simple::new(vec![w(parts), bare("x")], vec![]).unwrap(),
@@ -229,7 +228,6 @@ fn rejected_inputs() {
         ("a 2>&2", K::RedirectDescriptor, 2),
         ("a 0>/dev/null", K::RedirectDescriptor, 2),
         ("a 3>/dev/null", K::RedirectDescriptor, 2),
-        // Lexer findings win over earlier parser findings.
         ("if x; echo $(y)", K::UnquotedDollar, 11),
         (";a $(b)", K::UnquotedDollar, 3),
     ];
@@ -244,12 +242,9 @@ fn word_limit() {
     assert!(parse(at_limit.as_bytes()).is_ok());
     let over = "a ".repeat(4097);
     assert_eq!(err(&over), (K::TooManyWords, 4096 * 2));
-    // The limit is for the whole script, not per command.
     let across = "a b; ".repeat(2049);
     assert_eq!(err(&across), (K::TooManyWords, 2048 * 5));
 }
-
-// ---- proptest ----
 
 /// Every reserved word that can reach the parser (`[[`, `{` and `}` are
 /// rejected by the lexer).

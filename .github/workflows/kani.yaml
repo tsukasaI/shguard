@@ -30,8 +30,7 @@ concurrency:
 env:
   KANI_VERSION: 0.68.0
   # The release asset is mutable, so it is pinned by digest (#1062). A
-  # KANI_VERSION bump must update this too. Copy it from the release asset's
-  # `digest` (gh api repos/model-checking/kani/releases/tags/kani-<version>).
+  # KANI_VERSION bump must update this too, from the release asset's `digest`.
   # The daily schedule run notices a replaced asset.
   KANI_BUNDLE_SHA256: 32e2b484d73ede0bbf64a2cf0879c4259422497d8aec4ee67d448de9ae7843d3
 
@@ -61,7 +60,6 @@ jobs:
       # The official kani-github-action installs Rust through an unpinned
       # dtolnay/rust-toolchain@stable, so Kani is installed here by pinned
       # version instead.
-      # Installs the toolchain rust-toolchain.toml names (#1013).
       - name: Install toolchain
         run: rustup toolchain install --no-self-update
       - name: Install Kani

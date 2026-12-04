@@ -1,9 +1,6 @@
 name: release
 
-# A pushed `v*` tag builds the hook binary for the release triples (equal to
-# deny.toml's `[graph] targets`) and publishes a GitHub Release with the
-# binaries, SHA256SUMS and the tag's CHANGELOG section. Nothing goes to
-# crates.io (`publish = false`).
+# The release triples equal deny.toml's `[graph] targets`.
 
 on:
   push:
@@ -18,9 +15,8 @@ concurrency:
 
 jobs:
   # A tag on a main commit is not proof that `verify` passed on it, so this job
-  # refuses any other commit, waits for `verify`'s push run on main for the
-  # tagged SHA to succeed with its `rust` and `proofs` jobs (#1223, #1261,
-  # #1279), and re-checks what a mistagged commit would break.
+  # refuses any other commit and waits for `verify`'s push run on the tagged
+  # SHA to succeed (#1223, #1261, #1279).
   check:
     runs-on: ubuntu-latest
     # The wait for verify's push run ends at most 120 minutes after its step
@@ -59,20 +55,17 @@ jobs:
         with:
           command: check
       # Last, so a local failure is reported without waiting. Fail closed: only
-      # `verify`'s push runs on main for this SHA count, so a pull_request run
-      # attached to the same commit cannot satisfy it; the API filters are
-      # re-checked on every returned run, and a mismatch counts as an API
-      # failure. Every matching run must be `success`, and for each, the jobs
-      # `rust` and `proofs` of its latest attempt must exist and be `success`
-      # (a skipped job leaves the run green). A missing run is waited for 10
-      # minutes and a queued or running one 120 minutes, both counted from the
-      # start of this step, then it fails. Once a run was seen, it must be
-      # missing for 3 consecutive polls to fail (one empty page is not enough),
-      # still within the 120 minutes. A completed run with any other conclusion
-      # fails at once, not waited on. A re-run keeps its run id and reports the
-      # latest attempt, so no newest-run selection is needed. Ten consecutive
-      # API failures (a failed read, a failed filter check, a failed jobs read)
-      # also fail, so a permanent error is not mistaken for a missing run.
+      # `verify`'s push runs on main for this SHA count (a pull_request run on
+      # the same commit cannot satisfy it), and the API filters are re-checked
+      # on every returned run. Every matching run must be `success`, with
+      # `rust` and `proofs` present and `success` in its latest attempt (a
+      # skipped job leaves the run green). A missing run is waited for 10
+      # minutes and a queued or running one 120, both from the start of this
+      # step. Once a run was seen, it must be missing for 3 consecutive polls
+      # to fail (one empty page is not enough). A re-run keeps its run id and
+      # reports the latest attempt, so no newest-run selection is needed. Ten
+      # consecutive API failures also fail, so a permanent error is not
+      # mistaken for a missing run.
       - name: verify's push run on main succeeded on this commit
         env:
           GH_TOKEN: ${{ github.token }}

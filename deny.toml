@@ -1,17 +1,8 @@
-# cargo-deny configuration. Run locally with `cargo deny check`; runs as the
-# `cargo-deny` job of the lefthook pre-push gate (lefthook.yaml) and in
-# verify.yaml's `rust` job.
-# Ref: coding-guidelines/languages/rust.md "Tooling",
-# github.com/EmbarkStudios/cargo-deny.
-
 [graph]
 # Only the shipping triples; keep this list equal to the release triples.
 # cargo-deny then evaluates `cfg(creusot)` as false, so the
 # verification-only creusot-std (LGPL-2.1-or-later) and its dependencies are
-# pruned from the graph for every check (licenses, bans, sources and
-# advisories alike), not only `licenses`. creusot-std's LGPL source can still
-# show up in a `cargo vendor` or nix source bundle. Redistributing the source
-# is permitted, and it never links into a shipped binary (#1023).
+# pruned from every check (#1023).
 targets = [
   "aarch64-apple-darwin",
   "x86_64-apple-darwin",
@@ -27,9 +18,7 @@ db-urls = ["https://github.com/rustsec/advisory-db"]
 yanked = "deny"
 
 [licenses]
-# shguard's own distribution commitment is `MIT OR Apache-2.0`
-# (Cargo.toml, reaffirmed by docs/adr/0001-parser-crate.md's licence-policy
-# clause). Allow only licences compatible with shipping under that.
+# Allow only licences compatible with shipping under `MIT OR Apache-2.0`.
 allow = [
   "MIT",
   "Apache-2.0",

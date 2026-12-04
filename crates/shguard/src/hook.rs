@@ -1,14 +1,5 @@
 //! The hook wire format: the `PreToolUse` input we read and the output we
 //! write. Nothing here decides anything.
-//!
-//! Fields of the legacy (v0.9.5) adapter that are not carried over:
-//!
-//! - `cwd`: the kernel has no cwd input, so M14 rule targets must be
-//!   absolute or start with `~`.
-//! - `permission_mode`.
-//! - The `agent_id` override of `ask_outcome` for subagents (#469).
-//!
-//! M16 may revive them.
 
 use serde_json::{Value, json};
 
@@ -78,17 +69,13 @@ pub enum Response {
     Deny(String),
 }
 
-/// What a [`Response`] other than [`Response::NoDecision`] says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct WireDecision<'reason> {
-    /// The wire word: `allow`, `ask` or `deny`.
     pub word: &'static str,
-    /// Why, as written to Claude Code and to the decision log.
     pub reason: &'reason str,
 }
 
 impl Response {
-    /// The decision this response carries, or `None` for no decision.
     #[must_use]
     pub(crate) fn decision(&self) -> Option<WireDecision<'_>> {
         let (word, reason) = match self {
@@ -128,8 +115,7 @@ pub fn to_bytes(value: &Value) -> Vec<u8> {
 const FALLBACK_DENY: &str = r#"{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"shguard: internal error"}}"#;
 
 /// The output of the panic hook: a fixed deny, so a crash blocks the call
-/// instead of failing open (a panic exits 101, which Claude Code treats as a
-/// non-blocking error).
+/// instead of failing open.
 #[must_use]
 pub fn panic_output() -> Vec<u8> {
     let mut bytes = FALLBACK_DENY.as_bytes().to_vec();

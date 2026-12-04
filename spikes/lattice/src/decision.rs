@@ -1,5 +1,3 @@
-//! (a) The verdict lattice: `Allow < Ask < Block`, `join` = max.
-
 use creusot_std::prelude::{Clone, PartialEq, *};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, DeepModel)]
@@ -9,7 +7,6 @@ pub enum Decision {
     Block,
 }
 
-/// Position of a decision in the total order.
 #[logic(open)]
 pub fn rank(d: Decision) -> Int {
     match d {
@@ -19,13 +16,11 @@ pub fn rank(d: Decision) -> Int {
     }
 }
 
-/// `a` is no stricter than `b`.
 #[logic(open)]
 pub fn le(a: Decision, b: Decision) -> bool {
     rank(a) <= rank(b)
 }
 
-/// Logical join, so lemmas can talk about `join` without calling a program fn.
 #[logic(open)]
 pub fn join_l(a: Decision, b: Decision) -> Decision {
     if rank(a) >= rank(b) { a } else { b }
@@ -42,7 +37,6 @@ pub fn join(a: Decision, b: Decision) -> Decision {
     }
 }
 
-/// `rank` is injective, so equal ranks mean equal decisions.
 #[logic]
 #[ensures(rank(a) == rank(b) ==> a == b)]
 pub fn lemma_rank_injective(a: Decision, b: Decision) {}
@@ -83,12 +77,10 @@ pub fn lemma_le_trans(a: Decision, b: Decision, c: Decision) {}
 #[ensures(le(a, b) && le(b, a) ==> a == b)]
 pub fn lemma_le_antisym(a: Decision, b: Decision) {}
 
-/// `join` is the least upper bound: any common upper bound dominates it.
 #[logic]
 #[ensures(le(a, c) && le(b, c) ==> le(join_l(a, b), c))]
 pub fn lemma_join_lub(a: Decision, b: Decision, c: Decision) {}
 
-/// `join` is monotone (in the left argument; right follows by `lemma_join_comm`).
 #[logic]
 #[ensures(le(a, a2) ==> le(join_l(a, b), join_l(a2, b)))]
 pub fn lemma_join_monotone(a: Decision, a2: Decision, b: Decision) {}

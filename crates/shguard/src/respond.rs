@@ -1,17 +1,8 @@
 //! The decision flow of hook mode. It is pure: `main` reads stdin, the
 //! environment and the config, and writes the result.
 //!
-//! 1. A non-Bash tool gets no decision.
-//! 2. If the config or catalog failed to load, every Bash call is denied
-//!    with the first load error, whatever `ask_outcome` says.
-//! 3. Input that is not the hook contract, an empty command and a command
-//!    outside the parsed subset are Asks.
-//! 4. Otherwise the kernel decides. An Allow that the embedded catalog alone
-//!    would not give (it needs a user `[[row]]`) says so in its reason; one
-//!    that needs a user row that does not set `runs_code` for a head that runs
-//!    other code or has option syntax the grammar cannot express names that in
-//!    its reason and class.
-//! 5. Every Ask goes through `ask_outcome`; a Block is always a deny.
+//! If the config or catalog failed to load, every Bash call is denied,
+//! whatever `ask_outcome` says. A Block is always a deny.
 //!
 //! The reasons say what was found. None of them says a command is safe, and
 //! none holds bytes of the command: a rule's `reason` and a hint's `text`
@@ -31,20 +22,11 @@ use crate::hook::{Request, Response, SandboxChoice, parse_request};
 /// The most stdin the hook reads. More is malformed.
 pub const INPUT_CAP: usize = 1024 * 1024;
 
-/// Where the catalog coverage behind an Allow comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AllowKind {
-    /// The embedded catalog covers the command.
     Catalog,
-    /// The embedded catalog alone would not Allow the command; a user `[[row]]`
-    /// covers it.
     UserRow,
-    /// Like `UserRow`, and the Allow needs a user `[[row]]` that does not set
-    /// `runs_code` for a head that runs other code or has option syntax the
-    /// grammar cannot express (a row that loads with a warning).
     UserCodeRow,
-    /// The `[sandbox]` mode: no row covers the command, and nothing in it is
-    /// strict. The harness sandbox is the boundary for it.
     Relaxed,
 }
 
@@ -72,7 +54,6 @@ impl AllowKind {
     }
 }
 
-/// What the flow concluded before `ask_outcome` is applied.
 enum Judged {
     Allow(AllowKind),
     Ask(String, DecisionClass),
@@ -239,13 +220,7 @@ fn reason_class(reason: &Reason) -> DecisionClass {
     }
 }
 
-/// Which catalog coverage made the Allow. The warned-row check comes first, so
-/// the label that names the risk wins: it is [`AllowKind::UserCodeRow`] when
-/// the catalog without the warned rows (`Settings::without_code_rows`, `None`
-/// when there are none) would not Allow the script. Otherwise it is
-/// [`AllowKind::Catalog`] when the embedded catalog alone would Allow it too
-/// (`None` means the config adds no `[[row]]`, `Settings::embedded_only`, so no
-/// user row can have made the Allow), and [`AllowKind::UserRow`] if not.
+/// The warned-row check comes first, so the label that names the risk wins.
 fn allow_kind(
     for_embedded: Option<(&Loaded, Script)>,
     for_without_code: Option<(&Loaded, Script)>,
@@ -272,7 +247,6 @@ fn allows(loaded: &Loaded, script: Script) -> bool {
     )
 }
 
-/// The reason for a verdict, with its guidance text appended.
 fn reason_text(reason: &Reason, script: &Script, loaded: &Loaded) -> String {
     let base = match reason {
         Reason::Unknown(kind, addr) => format!("{} ({})", unknown(*kind), addr_text(*addr)),
@@ -290,9 +264,6 @@ fn reason_text(reason: &Reason, script: &Script, loaded: &Loaded) -> String {
     }
 }
 
-/// The text a catalog file attaches to a verdict's reason: the hit rule's
-/// `reason`, or the hint for an Unknown command's key. It comes from the
-/// catalog files, never from the command.
 fn guidance<'a>(reason: &Reason, script: &Script, loaded: &'a Loaded) -> Option<&'a str> {
     match reason {
         Reason::Unknown(_, addr) => hint_for(script, *addr, &loaded.hints),
@@ -303,9 +274,6 @@ fn guidance<'a>(reason: &Reason, script: &Script, loaded: &'a Loaded) -> Option<
     }
 }
 
-/// The text of the hint with the longest key that the command at `addr`
-/// starts with. Only the literal words at the start of the command are
-/// compared; the first word with an opaque part ends the comparison.
 fn hint_for<'a>(script: &Script, addr: Addr, hints: &'a [Hint]) -> Option<&'a str> {
     // Verdict addresses are always `valid_addr`, so simple_at's extra word bound never drops a hint.
     let simple = simple_at(script, addr)?;
@@ -470,7 +438,6 @@ short = "a"
             let b = respond(&bash(cmd), Ok(&with));
             assert_eq!(decision(&a), decision(&b), "{cmd}");
         }
-        // The guidance each command gets, read without the wording around it.
         let g = |cmd: &str| -> Option<String> {
             let script = parse(cmd.as_bytes()).ok()?;
             let l = &with.loaded;
@@ -485,14 +452,11 @@ short = "a"
         assert_eq!(g("ls -a"), some("hidden files; list them by name"));
         assert_eq!(g("find . -name x"), some("use fd or rg --files"));
         assert_eq!(g("ls && find ."), some("use fd or rg --files"));
-        // The longest key wins.
         assert_eq!(g("git checkout main"), some("use git switch"));
         assert_eq!(g("git status"), some("git hint"));
         assert_eq!(g("uname"), None);
-        // An opaque word ends the key comparison.
         assert_eq!(g("\"${X}\" checkout"), None);
         assert_eq!(g("ls -l"), None);
-        // The hook reason carries the text.
         let r = |cmd: &str| reason(&respond(&bash(cmd), Ok(&with))).to_owned();
         assert!(r("find . -name x").contains("use fd or rg --files"));
     }
@@ -527,7 +491,6 @@ short = "a"
         let (user, logged) = allow_reason_for(user_row, "uname");
         assert_eq!(user, AllowKind::UserRow.reason());
         assert_eq!(logged["reason"], AllowKind::UserRow.reason());
-        // The embedded catalog already Allows `ls`, with or without a user row.
         let (embedded, _) = allow_reason_for(user_row, "ls -l");
         assert_eq!(embedded, AllowKind::Catalog.reason());
         let (none, _) = allow_reason_for("", "ls -l");
@@ -569,7 +532,6 @@ short = "a"
         assert_eq!(c(" \n"), Some("empty_command"));
         assert_eq!(class_of(cfg, b"junk"), Some("malformed_input"));
         assert_eq!(class_of(cfg, br#"{"tool_name":"Read"}"#), None);
-        // `ask_outcome = deny` changes the answer, not the class.
         assert_eq!(
             class_of("ask_outcome = \"deny\"\n", &bash("nothere")),
             Some("unknown:no_row")
@@ -618,7 +580,6 @@ short = "a"
         assert_eq!(code, AllowKind::UserCodeRow.reason());
         assert_eq!(logged["reason"], AllowKind::UserCodeRow.reason());
         assert_eq!(class_of(rows, &bash("env")), Some("allow_user_code_row"));
-        // A plain user row in the same config keeps its own reason and class.
         let (plain, _) = allow_reason_for(rows, "uname");
         assert_eq!(plain, AllowKind::UserRow.reason());
         assert_eq!(class_of(rows, &bash("uname")), Some("allow_user_row"));
@@ -666,7 +627,6 @@ short = "a"
                     order = \"permute\"\ndashdash = \"ends\"\n\
                     [[row]]\nkey = [\"bash\"]\nsource = \"https://example.com\"\n\
                     order = \"permute\"\ndashdash = \"ends\"\n";
-        // `allow_reason_for` asserts the decision is "allow".
         let (code, logged) = allow_reason_for(rows, "bash");
         let (plain, _) = allow_reason_for(rows, "uname");
         assert_eq!(code, AllowKind::UserCodeRow.reason());

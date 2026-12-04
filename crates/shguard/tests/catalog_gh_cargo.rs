@@ -1,6 +1,4 @@
-//! The embedded gh and cargo rows, command to decision. Each test loads the
-//! embedded files with no user config and pins only the decision of a
-//! command, never a message or a rule id.
+//! The embedded gh and cargo rows, command to decision.
 
 #[expect(
     dead_code,
@@ -125,7 +123,7 @@ fn gh_and_cargo_after_a_cd_are_asked() {
     assert_allow(&["gh pr list; cd /tmp/x", "cargo build && cd /tmp/x"]);
 }
 
-/// #1115: `gh api` is GET only.
+/// #1115
 #[test]
 fn gh_api_methods_bodies_and_hosts_are_not_allowed() {
     assert_not_allow(&[
@@ -332,9 +330,8 @@ fn cargo_child_flags_that_write_or_load_are_asked() {
     }
 }
 
-/// #1250: the P2 audit of `catalog/cargo.toml`. Every spelling tried whose
-/// decision is not Allow, expanded over the rows that decide it alike. The
-/// first group is every row, the later ones list the rows that ask.
+/// #1250: the P2 audit of `catalog/cargo.toml`. The first group is every row,
+/// the later ones list the rows that ask.
 #[test]
 fn p2_audit_cargo_rows_issue_1250() {
     const BUILD: &str = "cargo build";
@@ -597,7 +594,6 @@ fn p2_audit_cargo_rows_issue_1250() {
     }
 
     let singles: &[&str] = &[
-        // case variants of the head and the subcommand, and spellings of the head
         "Cargo build",
         "cargo Build",
         "CARGO build",
@@ -626,7 +622,6 @@ fn p2_audit_cargo_rows_issue_1250() {
         "cargo-clippy --fix",
         "cargo-fmt",
         "cargo-build",
-        // cargo's built-in aliases and unique prefixes of subcommands (cargo has none)
         "cargo b",
         "cargo c",
         "cargo t",
@@ -636,7 +631,6 @@ fn p2_audit_cargo_rows_issue_1250() {
         "cargo buil",
         "cargo help build",
         "cargo build help",
-        // +toolchain and cargo's own global options before the subcommand
         "cargo +nightly build",
         "cargo +stable test",
         "cargo -Zx build",
@@ -646,7 +640,6 @@ fn p2_audit_cargo_rows_issue_1250() {
         "cargo --list",
         "cargo -h",
         "cargo fmt +nightly",
-        // cargo build, check and doc: a value that starts with `-`
         "cargo build --bin --",
         "cargo build --example -",
         "cargo build -p x x",
@@ -700,7 +693,6 @@ fn p2_audit_cargo_rows_issue_1250() {
         "cargo doc --example -Zx",
         "cargo doc --bin -x",
         "cargo doc --example -x",
-        // cargo doc: --open and its abbreviations, flags the row does not list
         "cargo doc --ope",
         "cargo doc --op",
         "cargo doc --OPEN",
@@ -720,7 +712,6 @@ fn p2_audit_cargo_rows_issue_1250() {
         "cargo doc -- -Zx",
         "cargo doc -- --x",
         "cargo doc --manifest-path ../x",
-        // cargo test: the test binary's flags after `--`, and the same flags before it
         "cargo test -- --logfile x",
         "cargo test -- --logfile=x",
         "cargo test -- --Logfile x",
@@ -757,7 +748,6 @@ fn p2_audit_cargo_rows_issue_1250() {
         "cargo test --no-run=x",
         "cargo test --doc=x",
         "cargo test --no-fail-fast=x",
-        // cargo test: optional values that read a hyphen-leading word as an option
         "cargo test --test -x",
         "cargo test --test -Zx",
         "cargo test --test -m x",
@@ -791,7 +781,6 @@ fn p2_audit_cargo_rows_issue_1250() {
         "cargo clippy --manifest-path ^x",
         "cargo clippy --manifest-path ../x",
         "cargo doc --manifest-path /x",
-        // cargo clippy: a literal `--fix` and every way to put one in reach of cargo-clippy
         "cargo clippy --fix=x",
         "cargo clippy --fi",
         "cargo clippy --FIX",
@@ -828,7 +817,6 @@ fn p2_audit_cargo_rows_issue_1250() {
         "cargo clippy --profile=--fix",
         "cargo clippy --exclude=--fix",
         "cargo clippy --features=--fix",
-        // cargo clippy: rustc and clippy-driver flags after `--`
         "cargo clippy -- -Zx",
         "cargo clippy -- -Z x",
         "cargo clippy -- -C x",
@@ -886,7 +874,6 @@ fn p2_audit_cargo_rows_issue_1250() {
         "cargo clippy -- ~/x",
         "cargo clippy -- ^x",
         "cargo clippy -- ../x",
-        // cargo fmt: its own options, rustfmt's flags after `--`, and operands
         "cargo fmt -c",
         "cargo fmt -a",
         "cargo fmt --chec",
@@ -956,10 +943,9 @@ fn p2_audit_cargo_rows_issue_1250() {
     );
 }
 
-/// #1251: the P2 audit of `catalog/gh.toml`. Every spelling tried whose
-/// decision is not Allow, expanded over the rows that decide it alike (`{c}` is
-/// the row's command), then single commands. The first column of each group
-/// is the rows, the last the decision the audit recorded.
+/// #1251: the P2 audit of `catalog/gh.toml`. `{c}` is the row's command. The
+/// first column of each group is the rows, the last the decision the audit
+/// recorded.
 #[test]
 fn p2_audit_gh_rows_issue_1251() {
     const G: &str = "gh";

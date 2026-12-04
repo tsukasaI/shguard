@@ -1,6 +1,4 @@
-//! The embedded core catalog, command to decision. Each test loads the
-//! embedded files with no user config and pins only the decision of a
-//! command, never a message or a rule id.
+//! The embedded core catalog, command to decision.
 
 #[expect(
     dead_code,
@@ -229,7 +227,6 @@ fn recursive_rm_of_a_dangerous_target_is_blocked() {
         ],
         Decision::Block,
     );
-    // Not recursive, or not one of the listed directories.
     assert_all(&["rm /", "rm -f /Users"], Decision::Ask);
 }
 
@@ -245,7 +242,6 @@ fn writes_into_dev_are_blocked() {
         ],
         Decision::Block,
     );
-    // The inline spellings of `-t` are not in the cp row at all.
     assert_not_allow(&["cp --target-directory=/dev/sda a", "cp -t/dev/sda a"]);
 }
 
@@ -299,7 +295,6 @@ fn writes_to_project_local_hook_and_config_paths_are_blocked() {
         ],
         Decision::Block,
     );
-    // Neighbours with another name are ordinary relative paths.
     assert_all(
         &[
             "mkdir .github",
@@ -329,7 +324,7 @@ fn reading_credential_directories_is_asked() {
     );
 }
 
-/// #1113: the absolute home spelling, other volumes, and names at any depth.
+/// #1113
 #[test]
 fn credential_files_are_asked_wherever_they_are() {
     assert_all(
@@ -359,7 +354,6 @@ fn credential_files_are_asked_wherever_they_are() {
         ],
         Decision::Ask,
     );
-    // Neighbouring names are ordinary paths.
     assert_all(
         &[
             "cat envrc.md",
@@ -411,8 +405,6 @@ fn unnormalized_relative_leads_hit_the_block_targets() {
         ],
         Decision::Block,
     );
-    // `./.foo` was asked by a stopgap before the kernel normalized relative
-    // paths; it is an ordinary relative path.
     assert_all(&["cp x ./.foo", "rm -rf ./build"], Decision::Allow);
 }
 
@@ -447,7 +439,6 @@ fn under_targets_stop_at_a_component_boundary() {
         ],
         Decision::Block,
     );
-    // Not below the target: only the absolute-path Ask.
     assert_all(&["rm -r /etcfoo", "cp x /devops/y"], Decision::Ask);
     assert_all(&["mkdir .github", "cp a .gitignore"], Decision::Allow);
 }
@@ -530,10 +521,8 @@ fn project_local_code_running_configs_are_blocked() {
     );
 }
 
-/// #1252: the P2 audit of `catalog/core.toml`. Every spelling tried whose
-/// decision is not Allow, expanded over the rows that decide it alike (`{c}` is
-/// the row's command), then single commands. The last column of each group is
-/// the decision the audit recorded.
+/// #1252: the P2 audit of `catalog/core.toml`. `{c}` is the row's command. The
+/// last column of each group is the decision the audit recorded.
 #[test]
 fn p2_audit_core_rows_issue_1252() {
     let groups: &[(&[&str], &[&str], Decision)] = &[
@@ -10338,8 +10327,7 @@ fn p2_audit_core_rows_issue_1252() {
             }
         }
     }
-    // #1320: ls, grep, rg, tokei, eza and tree are `cwd_sensitive`, so a cd
-    // before them is asked whatever their words; without a cd they stay Allow.
+    // #1320
     let issue_1320_ask: &[&str] = &[
         "cd /Users/me/.ssh && rg -e .",
         "cd && rg --hidden -e x",
@@ -10442,8 +10430,7 @@ fn p2_audit_core_rows_issue_1252() {
             wrong.push(format!("`{cmd}`: {got:?}, want Allow"));
         }
     }
-    // #1315: lexopt drops one `=` from an attached short value, so `rg -f=.env x`
-    // reads `.env`; an `=`-leading word is asked on the rg row only.
+    // #1315
     let issue_1315_ask: &[&str] = &[
         "rg -f=.env x",
         "rg -f=id_rsa x",

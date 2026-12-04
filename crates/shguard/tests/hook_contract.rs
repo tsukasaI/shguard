@@ -1,5 +1,5 @@
-//! The hook contract, through the real binary: `HOME` and `SHGUARD_CONFIG`
-//! point at a temp directory, so the user's own config is never read.
+//! `HOME` and `SHGUARD_CONFIG` point at a temp directory, so the user's own
+//! config is never read.
 //!
 //! The embedded core catalog is merged with every config, so the rows a test
 //! adds through the config use tool names the embedded catalog does not have
@@ -18,15 +18,11 @@ use std::process::{Command, Output};
 use common::{answer, bash, decision, spawn};
 use serde_json::Value;
 
-/// How the config is found.
 enum Config<'a> {
     /// `SHGUARD_CONFIG` unset; `HOME` is an empty temp directory.
     None,
-    /// `SHGUARD_CONFIG` names this file, which holds this text.
     File(&'a str),
-    /// `SHGUARD_CONFIG` names a file that does not exist.
     Missing,
-    /// `SHGUARD_CONFIG` is a relative path.
     Relative,
 }
 
@@ -95,8 +91,6 @@ fn reason(out: &Output) -> String {
         .to_owned()
 }
 
-/// An Ask-level input is denied by default and asked with
-/// `ask_outcome = "ask"`.
 fn assert_ask_pair(stdin: &[u8]) {
     let by_default = run(stdin, &Config::File(ROWS));
     assert_eq!(decision(&by_default).as_deref(), Some("deny"));
@@ -114,7 +108,6 @@ fn non_bash_gets_no_decision() {
         &Config::File(ROWS),
     );
     assert_eq!(decision(&out), None);
-    // Not even a broken config changes that.
     let out = run(br#"{"tool_name":"Read"}"#, &Config::Missing);
     assert_eq!(decision(&out), None);
 }
@@ -163,7 +156,6 @@ fn covered_command_is_allowed() {
     let out = run(&bash("mytool -la"), &Config::File(ROWS));
     assert_eq!(decision(&out).as_deref(), Some("allow"));
     assert!(!reason(&out).contains("safe"));
-    // ask_outcome does not touch an Allow.
     let out = run(
         &bash("mytool -la"),
         &Config::File(&format!("ask_outcome = \"ask\"\n{ROWS}")),
@@ -213,15 +205,12 @@ fn load_errors_deny_even_a_covered_command() {
         "this is = not toml [",
         "bogus_field = 1\n",
         "ask_outcome = \"allow\"\n",
-        // A duplicate row.
         &format!("{ROWS}{ROWS}"),
-        // An option-like key next to its parent.
         &format!(
             "{ROWS}[[row]]\nkey = [\"rm\", \"-rf\"]\nsource = \"x\"\norder = \"permute\"\ndashdash = \"ends\"\n"
         ),
     ];
     for cfg in cases {
-        // The Bash call is denied whatever `ask_outcome` says.
         let out = run(
             &bash("ls -la"),
             &Config::File(&format!("{cfg}\nask_outcome = \"ask\"\n")),
@@ -250,7 +239,6 @@ fn option_like_user_row_cannot_unblock_rm_root() {
 
 #[test]
 fn no_config_at_the_default_path_means_defaults() {
-    // The embedded core catalog alone, with `ask_outcome = "deny"`.
     let table = [
         ("ls -la", Some("allow")),
         ("rm -rf /", Some("deny")),
@@ -285,7 +273,6 @@ fn default_path_config_is_read() {
     cmd.env("HOME", home.path()).env_remove("SHGUARD_CONFIG");
     let out = spawn(cmd, &bash("ls -la"));
     assert_eq!(decision(&out).as_deref(), Some("allow"));
-    // An empty SHGUARD_CONFIG means the default path too.
     let mut cmd = binary();
     cmd.env("HOME", home.path()).env("SHGUARD_CONFIG", "");
     let out = spawn(cmd, &bash("uname"));
@@ -294,7 +281,6 @@ fn default_path_config_is_read() {
 
 #[test]
 fn unreadable_default_path_is_a_load_error() {
-    // A directory where the file should be.
     let home = tempfile::tempdir().unwrap();
     let path = at_default_path(home.path());
     std::fs::create_dir(&path).unwrap();
@@ -303,7 +289,6 @@ fn unreadable_default_path_is_a_load_error() {
     let out = spawn(cmd, &bash("ls -la"));
     assert_eq!(decision(&out).as_deref(), Some("deny"));
 
-    // Non-UTF-8 content.
     let home = tempfile::tempdir().unwrap();
     std::fs::write(at_default_path(home.path()), b"\xff\xfe").unwrap();
     let mut cmd = binary();
@@ -332,7 +317,6 @@ fn permission_denied_default_path_is_a_load_error() {
 
 #[test]
 fn empty_home_counts_as_unset() {
-    // No config is read, so only the embedded catalog applies.
     let mut cmd = binary();
     cmd.env("HOME", "").env_remove("SHGUARD_CONFIG");
     let out = spawn(cmd, &bash("ls -la"));
@@ -388,7 +372,6 @@ fn cli_misuse_exits_2_with_usage_on_stderr() {
 #[test]
 fn check_on_an_unreadable_file_exits_1() {
     let dir = tempfile::tempdir().unwrap();
-    // A directory cannot be read as a file.
     let out = cli(&["check", &dir.path().to_string_lossy()]);
     assert_eq!(out.status.code(), Some(1));
 }
@@ -396,7 +379,6 @@ fn check_on_an_unreadable_file_exits_1() {
 #[test]
 fn bare_invocation_is_hook_mode() {
     let out = cli(&[]);
-    // Empty stdin is malformed input, answered, with status 0.
     assert!(decision(&out).is_some());
 }
 
@@ -412,8 +394,6 @@ fn an_allow_through_a_warned_code_row_is_logged_with_its_class_and_prints_nothin
     let out = run(&bash("bash"), &Config::File(&text));
     assert_eq!(decision(&out).as_deref(), Some("allow"));
     assert!(out.stderr.is_empty(), "{out:?}");
-    // The log is written with its own bound after the answer; the child has
-    // exited by now.
     let line = ok(std::fs::read_to_string(&log));
     let logged: Value = ok(serde_json::from_str(line.trim()));
     assert_eq!(logged["class"], "allow_user_code_row");

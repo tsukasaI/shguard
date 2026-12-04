@@ -1,10 +1,7 @@
-# The embedded cargo catalog: build, test, check, clippy, fmt and doc.
-#
-# These are normal rows, so they can be Allowed. A build runs the project's
-# build.rs and proc macros, and a test runs its test binary; that is repo code
-# and falls under P3 (the repo is trusted to that extent), which the threat
-# model documents. What the rows do not list is what keeps cargo from running
-# code or config that the command line names:
+# A build runs the project's build.rs and proc macros, and a test runs its test
+# binary: repo code, P3 (the repo is trusted to that extent). What the rows do
+# not list is what keeps cargo from running code or config that the command
+# line names:
 #   - `run`, `install`, `bench`, `fix`, `clippy --fix`, `doc --open` (browser);
 #   - `--config`, `-Z` and the other unstable flags, `--target-dir`,
 #     `--artifact-dir`, `--lockfile-path`, `--timings`, `--target`, `-C`;
@@ -29,11 +26,11 @@
 # a hyphen-leading word, and `-j` consumes it); an option cargo makes
 # optional must move to `optional`.
 #
-# `--` ends cargo's options (`dashdash = "ends"`); what follows goes to the
-# child program, so a `--config` after `--` is not cargo's. test, clippy and
-# fmt: the words after `--` are read as paths, so the rules below can Ask
-# for the flags of the test binary, rustc and rustfmt that load code or
-# write files (`--logfile`, `-Z`, `-C`, `@argfile`, `--print-config`, ...).
+# What follows `--` goes to the child program, so a `--config` after `--` is
+# not cargo's. test, clippy and fmt: the words after `--` are read as paths,
+# so the rules below can Ask for the flags of the test binary, rustc and
+# rustfmt that load code or write files (`--logfile`, `-Z`, `-C`, `@argfile`,
+# `--print-config`, ...).
 # cargo-clippy also takes these words before `--` and forwards them to
 # `cargo check`; they are the same `path` words, so the same rules see them.
 # cargo fmt rejects operands before `--`. build, check and doc have no
@@ -126,9 +123,8 @@ opt = [
   { long = "ignore-rust-version" },
 ]
 
-# `--no-run` builds the tests without running them; `--doc` runs doctests.
-# The words after `--` are the test binary's flags, such as `--include-ignored`;
-# they are paths because `--logfile PATH` writes a file.
+# The words after `--` are the test binary's flags; they are paths because
+# `--logfile PATH` writes a file.
 [[row]]
 key = ["cargo", "test"]
 source = "https://doc.rust-lang.org/cargo/commands/cargo-test.html https://doc.rust-lang.org/rustc/tests/index.html"
@@ -171,8 +167,7 @@ opt = [
   { long = "doc" },
 ]
 
-# `--fix` is left out (it edits source). The words after `--` go to
-# clippy-driver / rustc, e.g. `-D warnings`. Option values are `path`, not
+# `--fix` is left out (it edits source). Option values are `path`, not
 # `inert`, so the rules see them: cargo-clippy does not parse options, it
 # runs `cargo fix` when a literal `--fix` appears anywhere before `--`, even
 # where this row reads an option value (`--color --fix always`).
@@ -216,7 +211,6 @@ opt = [
   { long = "no-deps" },
 ]
 
-# The words after `--` go to rustfmt, e.g. `--check`.
 # `--config` and `--backup` stay Allowed (#1312): plain `cargo fmt` already
 # rewrites files in place, so `--config emit_mode=files` (even after
 # `--check`) and `--backup` / `--config make_backup=true` (which write
@@ -240,7 +234,6 @@ opt = [
   { short = "v", long = "verbose" },
 ]
 
-# `--open` is left out (it starts a browser).
 [[row]]
 key = ["cargo", "doc"]
 source = "https://doc.rust-lang.org/cargo/commands/cargo-doc.html"
@@ -276,10 +269,6 @@ opt = [
   { long = "document-private-items" },
 ]
 
-# Ask: an absolute or `~` manifest path can point at a project outside the
-# working tree, whose build.rs would run. The same targets cover the words
-# after `--` for clippy and fmt; clippy and fmt also ask for the rustc and
-# rustfmt flags that load code, change the toolchain or write files.
 [[rule]]
 id = "cargo-build-ask-nonlocal-target"
 key = ["cargo", "build"]

@@ -1,10 +1,4 @@
 //! The command AST (v1 is non-recursive).
-//!
-//! Values are well-formed by construction: fields are `pub(crate)`, and other
-//! crates build the types that carry an invariant only through the checked
-//! constructors, which return `None` for an ill-formed input. Each such type
-//! has an `Invariant` impl that states its well-formedness, so Creusot hands
-//! the fact to every function that receives one.
 
 #[cfg(creusot)]
 use creusot_std::prelude::{Clone, PartialEq, *};
@@ -38,18 +32,12 @@ pub enum Part {
 /// - unquoted expansions, globs and brace expansion are rejected, never
 ///   built, so no word splits, vanishes or multiplies;
 /// - `Opaque(Var)` only ever comes from a quoted `"$X"`.
-///
-/// `crates/shguard-syntax` meets it: its lexer rejects unquoted `$`, glob
-/// bytes and braces, and its differential tests (`src/differential/`, M10)
-/// check that brush-parser, shfmt and bash read every accepted input as the
-/// same words.
 #[derive(Clone, Debug)]
 #[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub struct Word {
     pub(crate) parts: Vec<Part>,
 }
 
-/// A word has at least one part.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn word_wf(parts: Seq<Part>) -> bool {
@@ -80,8 +68,7 @@ impl Word {
         }
     }
 
-    /// Builds a word from its first part and the rest; infallible, since the
-    /// first part is present by construction.
+    /// Builds a word from its first part and the rest.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result.parts@ == Seq::singleton(first).concat(rest@)))]
     #[must_use]
@@ -100,10 +87,9 @@ impl Word {
     }
 }
 
-/// A redirection the subset parser accepts. The set is closed: every value
-/// only moves or discards descriptor 1 or 2 (stdout, stderr), so none can
-/// open a file, read input, or touch another descriptor. The kernel therefore
-/// ignores redirects when it decides coverage.
+/// A redirection the subset parser accepts. Every value only moves or
+/// discards descriptor 1 or 2, so the kernel ignores redirects when it decides
+/// coverage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum Redir {
@@ -125,7 +111,6 @@ pub struct Simple {
     pub(crate) redirs: Vec<Redir>,
 }
 
-/// A simple command has at least one word.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn simple_wf(words: Seq<Word>) -> bool {
@@ -157,7 +142,7 @@ impl Simple {
     }
 
     /// Builds a simple command from its first word, the other words and the
-    /// redirects; infallible, since the first word is present by construction.
+    /// redirects.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(
         result.words@ == Seq::singleton(first).concat(rest@) && result.redirs@ == redirs@
@@ -193,7 +178,6 @@ pub struct Pipeline {
     pub(crate) cmds: Vec<Simple>,
 }
 
-/// A pipeline has at least one command.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn pipeline_wf(cmds: Seq<Simple>) -> bool {
@@ -224,8 +208,7 @@ impl Pipeline {
         }
     }
 
-    /// Builds a pipeline from its first command and the rest; infallible,
-    /// since the first command is present by construction.
+    /// Builds a pipeline from its first command and the rest.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result.cmds@ == Seq::singleton(first).concat(rest@)))]
     #[must_use]

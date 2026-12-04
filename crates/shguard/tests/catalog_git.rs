@@ -1,6 +1,4 @@
-//! The embedded git catalog, command to decision. Each test loads the
-//! embedded files with no user config and pins only the decision of a
-//! command, never a message or a rule id.
+//! The embedded git catalog, command to decision.
 
 #[expect(
     dead_code,
@@ -310,7 +308,7 @@ fn git_cannot_be_chained_into_an_allow() {
     ]);
 }
 
-/// #1115: local writes, fetch and `git log -<number>`.
+/// #1115
 #[test]
 fn local_writes_fetch_and_log_count_are_allowed() {
     assert_all(
@@ -426,8 +424,7 @@ fn destructive_or_code_running_forms_of_the_new_rows_are_not_allowed() {
     ]);
 }
 
-/// P2 audit of `catalog/git.toml` (#1253): every spelling the PR body lists whose
-/// decision is not Allow, pinned with its exact decision.
+/// P2 audit of `catalog/git.toml` (#1253).
 #[test]
 fn p2_audit_git_rows_issue_1253() {
     let groups: &[(&[&str], &[&str], Decision)] = &[
@@ -3952,9 +3949,7 @@ fn p2_audit_git_rows_issue_1253() {
             }
         }
     }
-    // #1321: a `:`-leading word (index blob, magic pathspec, `:/` message
-    // search, exclude pathspec) is asked; a `:` inside a word or an inert
-    // option value is not.
+    // #1321
     let issue_1321_ask: &[&str] = &[
         "git show :.env",
         "git show ':.env'",
@@ -4075,8 +4070,8 @@ fn p2_audit_git_rows_issue_1253() {
             wrong.push(format!("`{cmd}`: {got:?}, want Allow"));
         }
     }
-    // #1317: git push asks the ftp and ftps URL schemes like git fetch; a
-    // remote named `ftp`, other schemes and rsync (git refuses it) stay Allow.
+    // #1317: a remote named `ftp`, other schemes and rsync (git refuses it)
+    // stay Allow.
     let issue_1317_ask: &[&str] = &[
         "git push ftp://h/r",
         "git push 'Ftp://x'",

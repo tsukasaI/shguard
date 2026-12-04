@@ -1,20 +1,8 @@
 //! `shguard report`: counts a decision log by class.
 //!
-//! The log is read one line at a time. A line is a JSON object; its `class`
-//! string is the key. A line without a `class` string (written before the
-//! field existed) counts as `unclassified`; a line that is not a JSON object,
-//! or not UTF-8, or longer than [`LINE_CAP`], or whose `class` is not a name
-//! this version knows, counts as `invalid` (the unknown text is never kept or
-//! printed); an empty line is skipped.
-//!
-//! The output is one `<count>\t<class>` line per listed class, most frequent
-//! first and by class name among equals, then `<total>\ttotal`, which counts
-//! every line, listed or not. Command text is printed only under
-//! [`CommandText::Show`], as `\t<count>\t<command>` under its class. The
-//! command is JSON-quoted and then further escaped for display: every control
-//! character and bidi control left raw by the quoting is written as `\u{XXXX}`,
-//! so the text is one line that cannot drive the terminal. A class says which
-//! path produced an answer; it does not say a command is safe.
+//! A line whose `class` is not a name this version knows counts as `invalid`;
+//! the unknown text is never kept or printed. A class says which path
+//! produced an answer; it does not say a command is safe.
 
 use std::collections::HashMap;
 use std::io::{self, BufRead, Write};
@@ -29,7 +17,7 @@ pub const UNCLASSIFIED: &str = "unclassified";
 pub const INVALID: &str = "invalid";
 
 /// The longest line that is parsed: above the hook's 1 MiB input cap, so a
-/// line the hook wrote fits. A longer line counts as `invalid`.
+/// line the hook wrote fits.
 pub const LINE_CAP: usize = 2 * 1024 * 1024;
 
 /// How many classes the report lists unless told otherwise.
@@ -42,9 +30,8 @@ pub const COMMANDS_PER_CLASS: usize = 5;
 pub enum CommandText {
     /// Counts only.
     Hide,
-    /// Also the most frequent distinct commands of each listed class. The
-    /// tally holds every distinct command of every class in memory (memory
-    /// grows with the number of distinct commands), which is why it is opt-in.
+    /// Also the most frequent distinct commands of each listed class. Opt-in:
+    /// the tally holds every distinct command in memory.
     Show,
 }
 
@@ -107,7 +94,6 @@ fn tally_capped(mut log: impl BufRead, text: CommandText, cap: usize) -> io::Res
     }
 }
 
-/// Consumes through the next newline (or the end) without keeping any of it.
 fn skip_line(log: &mut impl BufRead) -> io::Result<()> {
     loop {
         let buf = log.fill_buf()?;
@@ -128,7 +114,6 @@ fn bump(counts: &mut HashMap<String, u64>, key: &str) {
     *n = n.saturating_add(1);
 }
 
-/// Most frequent first, then by key.
 fn ranked(counts: &HashMap<String, u64>) -> Vec<(&str, u64)> {
     let mut rows: Vec<(&str, u64)> = counts.iter().map(|(k, n)| (k.as_str(), *n)).collect();
     rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));

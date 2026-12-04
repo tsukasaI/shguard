@@ -1,43 +1,26 @@
 //! Catalog lookup and classification (theorem T2), and the sealed
 //! [`Witness`].
 //!
-//! A simple command is covered (`covered_simple`) when SOME catalog row
-//! covers it (`row_covers`). Key uniqueness is not assumed: with duplicate
-//! keys, any row that covers is enough. A row covers a simple command when:
-//! - its key matches: the first `key.len()` words are literal (every part is
-//!   `Lit`; the bytes are their concatenation, the view of [`crate::argv`])
-//!   and equal the key segments, in order and contiguous;
-//! - it does not run code, and no row with a longer key that also matches
-//!   the command runs code: `["python"]` must not cover `python -c x` when
+//! Key uniqueness is not assumed: with duplicate keys, any row that covers is
+//! enough. A row covers a simple command when, besides its key matching and
+//! its words parsing against its grammar:
+//! - it does not run code, and no row with a longer key that also matches the
+//!   command runs code: `["python"]` must not cover `python -c x` when
 //!   `["python", "-c"]` runs code (#1042);
-//! - the words after the key parse against its grammar ([`parse_argv`]);
-//! - it is not a parent row, or the parse has no operand. A parent row is
-//!   one whose key another row strictly extends (derived, not stored), so
+//! - it is not a parent row, or the parse has no operand. A parent row is one
+//!   whose key another row strictly extends (derived, not stored), so
 //!   `["git"]` covers `git --version` but not `git push`, where `push` would
 //!   otherwise read as an inert operand.
 //!
-//! Redirects never affect coverage: every [`Redir`](crate::ast::Redir) value
-//! only moves or discards descriptors 1 and 2, so none can write a file,
-//! read input or run code. The catalog's global grammars (words
-//! between key segments, as in `git -C x status`) are NOT used in v1: such a
-//! command matches no row with the longer key, which is conservative (it
-//! ends in Ask, never Allow).
+//! The catalog's global grammars (words between key segments, as in
+//! `git -C x status`) are NOT used in v1: such a command matches no row with
+//! the longer key, which is conservative (it ends in Ask, never Allow).
 //!
-//! A script is covered (`covered_script`) when the simple command at every
-//! valid address is. [`classify_script`] gives either a [`Witness`], which
-//! owns the script and whose invariant is `covered_script` (#1006), or the
-//! script back with the first uncovered command's address.
-//!
-//! An uncovered command's reason is deterministic: `OpaqueCommandName` at
-//! word 0 when the first word is not literal, `NoRow` at 0 when no key
-//! matches, and otherwise the reason of the matching row with the longest
-//! key (#1044): the most specific row is the one the command was meant for,
-//! so `git status x` reports the `status` row's `ExtraOperand`, not the
-//! `git` parent row's `UnknownSubcommand`. Rows with equal key lengths keep
-//! catalog order. The reason is `RunsCode` at 0, the argv parse's Unknown, or
-//! `UnknownSubcommand` at a parent row's first operand. The contracts pin
-//! only that the reason sits at a valid address of an uncovered command, not
-//! which reason it is.
+//! An uncovered command's reason is, apart from `OpaqueCommandName` and
+//! `NoRow`, that of the matching row with the longest key (#1044): the most
+//! specific row is the one the command was meant for, so `git status x`
+//! reports the `status` row's `ExtraOperand`, not the `git` parent row's
+//! `UnknownSubcommand`. Rows with equal key lengths keep catalog order.
 //!
 //! `code_child_l` guards only the exact key spelling: `python -cx` and
 //! `python --version -c x` are not caught by it. The primary defence is giving
@@ -57,14 +40,12 @@ use crate::verdict::{simple_at_l, valid_addr};
 #[cfg(creusot)]
 use creusot_std::prelude::{Clone, PartialEq, *};
 
-/// `w` is literal and its bytes are `seg`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn seg_is(w: Word, seg: Seq<u8>) -> bool {
     pearlite! { !has_opaque(w.parts@, 0) && lit_prefix(w.parts@, 0) == seg }
 }
 
-/// The words `ws` start with the literal key `key`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn key_matches(key: Seq<Vec<u8>>, ws: Seq<Word>) -> bool {
@@ -74,7 +55,6 @@ pub fn key_matches(key: Seq<Vec<u8>>, ws: Seq<Word>) -> bool {
     }
 }
 
-/// The key `long` strictly extends the key `short`.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn extends_l(long: Seq<Vec<u8>>, short: Seq<Vec<u8>>) -> bool {
@@ -84,7 +64,6 @@ pub fn extends_l(long: Seq<Vec<u8>>, short: Seq<Vec<u8>>) -> bool {
     }
 }
 
-/// `rows[j]` is a parent: some row's key strictly extends its key (#1027).
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn is_parent_l(rows: Seq<Row>, j: Int) -> bool {
@@ -93,8 +72,6 @@ pub fn is_parent_l(rows: Seq<Row>, j: Int) -> bool {
     }
 }
 
-/// Some row whose key strictly extends the key of `rows[j]` matches the words
-/// `ws` and runs code: the command is that row's, not `rows[j]`'s (#1042).
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn code_child_l(rows: Seq<Row>, j: Int, ws: Seq<Word>) -> bool {
@@ -104,7 +81,6 @@ pub fn code_child_l(rows: Seq<Row>, j: Int, ws: Seq<Word>) -> bool {
     }
 }
 
-/// `s` is an operand slot.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn is_operand(s: SlotL) -> bool {
@@ -114,14 +90,12 @@ pub fn is_operand(s: SlotL) -> bool {
     }
 }
 
-/// Some slot of `slots` is an operand.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn has_operand(slots: Seq<SlotL>) -> bool {
     pearlite! { exists<t> 0 <= t && t < slots.len() && is_operand(slots[t]) }
 }
 
-/// The row `rows[j]` covers a simple command with words `ws`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn row_covers(rows: Seq<Row>, j: Int, ws: Seq<Word>) -> bool {
@@ -137,14 +111,12 @@ pub fn row_covers(rows: Seq<Row>, j: Int, ws: Seq<Word>) -> bool {
     }
 }
 
-/// Some row of `cat` covers `s` (#1028: existential, no key uniqueness).
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn covered_simple(cat: Catalog, s: Simple) -> bool {
     pearlite! { exists<j> row_covers(cat.rows@, j, s.words@) }
 }
 
-/// Every simple command of `sc` is covered by `cat`.
 #[cfg(creusot)]
 #[logic(open(crate))]
 pub fn covered_script(cat: Catalog, sc: Script) -> bool {
@@ -153,8 +125,6 @@ pub fn covered_script(cat: Catalog, sc: Script) -> bool {
     }
 }
 
-/// `b` names a command before `a` in script order (item, then link, then
-/// command); word indices are ignored.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn addr_before(b: Addr, a: Addr) -> bool {
@@ -171,9 +141,7 @@ pub fn addr_before(b: Addr, a: Addr) -> bool {
 #[cfg_attr(not(creusot), derive(Debug))]
 pub struct Witness {
     _sealed: (),
-    /// The certified script.
     pub(crate) script: Script,
-    /// The catalog the script was checked against (ghost).
     #[cfg(creusot)]
     pub(crate) cat: Snapshot<Catalog>,
 }
@@ -219,7 +187,6 @@ pub enum SimpleClass {
     Unknown(UnknownKind, usize),
 }
 
-/// The words `ws` start with the literal key `key`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == key_matches(key@, ws@)))]
 pub(crate) fn key_match(key: &[Vec<u8>], ws: &[Word]) -> bool {
@@ -240,7 +207,6 @@ pub(crate) fn key_match(key: &[Vec<u8>], ws: &[Word]) -> bool {
     true
 }
 
-/// The key `long` strictly extends the key `short`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == extends_l(long@, short@)))]
 fn extends(long: &[Vec<u8>], short: &[Vec<u8>]) -> bool {
@@ -260,7 +226,6 @@ fn extends(long: &[Vec<u8>], short: &[Vec<u8>]) -> bool {
     true
 }
 
-/// `rows[j]` is a parent row.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(j@ < rows@.len()))]
 #[cfg_attr(creusot, ensures(result == is_parent_l(rows@, j@)))]
@@ -279,8 +244,6 @@ fn is_parent(rows: &[Row], j: usize) -> bool {
     false
 }
 
-/// Some row whose key strictly extends the key of `rows[j]` matches `ws` and
-/// runs code.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(j@ < rows@.len()))]
 #[cfg_attr(creusot, ensures(result == code_child_l(rows@, j@, ws@)))]
@@ -300,7 +263,6 @@ fn code_child(rows: &[Row], j: usize, ws: &[Word]) -> bool {
     false
 }
 
-/// The index of the first operand slot, if any.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(match result {
     None => !has_operand(slots_l(slots@)),
@@ -325,17 +287,12 @@ fn first_operand(slots: &[Slot]) -> Option<usize> {
     None
 }
 
-/// How one row relates to a simple command.
 enum RowFit {
-    /// The row covers the command.
     Covers,
-    /// The key matches but the row does not cover; the reason and word.
     Miss(UnknownKind, usize),
-    /// The key does not match.
     NoKey,
 }
 
-/// How `rows[j]` relates to the simple command with words `ws`.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(j@ < rows@.len() && ws@.len() > 0))]
 #[cfg_attr(creusot, ensures(match result {
@@ -352,7 +309,6 @@ fn row_fit(rows: &[Row], j: usize, ws: &[Word]) -> RowFit {
         return RowFit::Miss(UnknownKind::RunsCode, 0);
     }
     if code_child(rows, j, ws) {
-        // The longer key matches, so `ws` has a word past this row's key.
         return RowFit::Miss(UnknownKind::RunsCode, row.key.len());
     }
     match parse_argv(&row.grammar, ws, row.key.len()) {
@@ -370,8 +326,7 @@ fn row_fit(rows: &[Row], j: usize, ws: &[Word]) -> RowFit {
 }
 
 /// Classifies one simple command against the catalog: the first row (in
-/// catalog order) that covers it, or the reason none does (see the module
-/// docs).
+/// catalog order) that covers it, or the reason none does.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(match result {
     SimpleClass::Covered { row } => row_covers(cat.rows@, row@, s.words@)
@@ -396,8 +351,6 @@ pub fn classify_simple(cat: &Catalog, s: &Simple) -> SimpleClass {
         };
         return SimpleClass::Unknown(UnknownKind::OpaqueCommandName, 0);
     }
-    // The reason from the miss with the longest key so far: kind, word, key
-    // length.
     let mut best: Option<(UnknownKind, usize, usize)> = None;
     let mut j: usize = 0;
     #[cfg_attr(creusot, variant(rows@.len() - j@))]
@@ -427,7 +380,6 @@ pub fn classify_simple(cat: &Catalog, s: &Simple) -> SimpleClass {
     }
 }
 
-/// The first uncovered command of `p`: its index, reason and word.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(match result {
     None => forall<c> 0 <= c && c < p.cmds@.len() ==> covered_simple(*cat, p.cmds@[c]),
@@ -451,7 +403,6 @@ fn pipeline_uncovered(cat: &Catalog, p: &Pipeline) -> Option<(usize, UnknownKind
     None
 }
 
-/// The first uncovered command of `sc` in address order, with its reason.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(match result {
     None => covered_script(*cat, *sc),
@@ -507,7 +458,7 @@ fn first_uncovered(cat: &Catalog, sc: &Script) -> Option<(UnknownKind, Addr)> {
 
 /// Classifies a script (theorem T2): a [`Witness`] that owns the script when
 /// every simple command is covered, else the script, unchanged, with the
-/// first uncovered command's address (the word is the reason's word).
+/// first uncovered command's address.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(match result {
     Classified::Covered(w) => w.script == sc && *w.cat == *cat
@@ -568,7 +519,6 @@ mod tests {
         Row::new(key(segs), g, runs_code, Cwd::Keeps).expect("valid key")
     }
 
-    /// `ls [-l] [-a] [path...]`
     fn ls_grammar() -> Grammar {
         Grammar::new(
             vec![flag(b'l'), flag(b'a')],
@@ -580,7 +530,6 @@ mod tests {
         )
     }
 
-    /// `git [--version] [inert...]`: the parent row of the git subcommands.
     fn git_grammar() -> Grammar {
         Grammar::new(
             vec![long_flag("version")],
@@ -675,7 +624,6 @@ mod tests {
             classify_simple(&catalog(), &cmd(&["git", "push", "origin"])),
             unknown(UnknownKind::UnknownSubcommand, 1)
         );
-        // `git_grammar` has no `permute`, so the argv parse fails first.
         assert_eq!(
             classify_simple(&catalog(), &cmd(&["git", "push", "--force"])),
             unknown(UnknownKind::OptionAfterOperand, 2)
@@ -692,7 +640,6 @@ mod tests {
 
     #[test]
     fn leaf_row_with_operand_covers() {
-        // `["ls"]` is not a parent, so its operands are fine.
         assert_eq!(
             classify_simple(&catalog(), &cmd(&["ls", "src"])),
             SimpleClass::Covered { row: 0 }
@@ -707,7 +654,6 @@ mod tests {
         );
     }
 
-    /// `python [--version] [-c CMD]` with no operands.
     fn python_grammar() -> Grammar {
         Grammar::new(
             vec![
@@ -724,7 +670,6 @@ mod tests {
 
     #[test]
     fn a_runs_code_child_blocks_its_parent() {
-        // Without the child row, `["python"]` would cover `python -c x`.
         let alone = Catalog::new(
             vec![row(&["python"], python_grammar(), RunsCode::No)],
             Vec::new(),
@@ -733,7 +678,6 @@ mod tests {
             classify_simple(&alone, &cmd(&["python", "-c", "x"])),
             SimpleClass::Covered { row: 0 }
         );
-        // (rows, index of the parent row)
         for (rows, parent) in [
             (
                 vec![
@@ -755,7 +699,6 @@ mod tests {
                 classify_simple(&cat, &cmd(&["python", "-c", "x"])),
                 SimpleClass::Unknown(UnknownKind::RunsCode, _)
             ));
-            // No child key matches, so the parent still covers.
             assert_eq!(
                 classify_simple(&cat, &cmd(&["python", "--version"])),
                 SimpleClass::Covered { row: parent }
@@ -810,7 +753,6 @@ mod tests {
 
     #[test]
     fn globals_are_not_used() {
-        // `-C` is not in the `["git"]` grammar, and `["git", "status"]` fails at word 1.
         assert_eq!(
             classify_simple(&catalog(), &cmd(&["git", "-C", "x", "status"])),
             unknown(UnknownKind::UnknownOption, 1)
@@ -842,7 +784,6 @@ mod tests {
 
     #[test]
     fn covered_script_witness_owns_the_script() {
-        // `ls -la | git status ; git --version`
         let sc = Script::new(vec![
             AndOr::new(
                 pipeline(vec![cmd(&["ls", "-la"]), cmd(&["git", "status"])]),
@@ -856,7 +797,6 @@ mod tests {
         assert_eq!(*w.script(), sc);
     }
 
-    /// The script is uncovered at `want` with reason `kind`, and comes back unchanged.
     fn check_second_uncovered(sc: Script, want: Addr, kind: UnknownKind) {
         let Classified::Uncovered(back, reason) = classify_script(&catalog(), sc.clone()) else {
             panic!("uncovered");
@@ -867,7 +807,6 @@ mod tests {
 
     #[test]
     fn first_uncovered_in_a_link() {
-        // `ls -la && unknowntool x ; ls`
         let sc = Script::new(vec![
             AndOr::new(
                 pipeline(vec![cmd(&["ls", "-la"])]),
@@ -889,7 +828,6 @@ mod tests {
 
     #[test]
     fn first_uncovered_in_a_pipeline() {
-        // `ls | ls --bogus | git push` reports the second command only.
         let sc = Script::new(vec![AndOr::new(
             pipeline(vec![
                 cmd(&["ls"]),
@@ -909,7 +847,6 @@ mod tests {
 
     #[test]
     fn split_literal_key_word_matches() {
-        // `gi''t status`: the key word's bytes are the concatenation.
         let gi_t = Word::new(vec![
             Part::Lit(b"gi".to_vec()),
             Part::Lit(Vec::new()),
@@ -925,7 +862,6 @@ mod tests {
 
     #[test]
     fn opaque_operand_of_parent_is_unknown() {
-        // `git $X`: the parent `["git"]` must not cover it.
         let var = Word::new(vec![Part::Opaque(Opaque::Var(b"X".to_vec()))]).expect("non-empty");
         let s = Simple::new(vec![lit_word("git"), var], Vec::new()).expect("non-empty");
         assert_eq!(
@@ -936,7 +872,6 @@ mod tests {
 
     #[test]
     fn non_permuting_parent_operand_after_option() {
-        // `git_grammar` has `permute: false`.
         assert_eq!(
             classify_simple(&catalog(), &cmd(&["git", "--version", "push"])),
             unknown(UnknownKind::UnknownSubcommand, 2)
@@ -970,7 +905,6 @@ mod tests {
 
     #[test]
     fn first_uncovered_in_a_later_item() {
-        // `ls ; unknowntool ; ls`
         let sc = Script::new(vec![
             AndOr::new(pipeline(vec![cmd(&["ls"])]), Vec::new()),
             AndOr::new(pipeline(vec![cmd(&["unknowntool"])]), Vec::new()),
@@ -987,7 +921,6 @@ mod tests {
 
     #[test]
     fn first_uncovered_in_a_link_pipeline() {
-        // `ls && ls | sh x` reports the third command, at link 1, cmd 1.
         let sc = Script::new(vec![AndOr::new(
             pipeline(vec![cmd(&["ls"])]),
             vec![Link::new(

@@ -1,5 +1,3 @@
-//! (b) Two-level `Vec` loop invariants over the v1 word shape.
-
 use creusot_std::prelude::*;
 
 pub enum Part {
@@ -19,13 +17,11 @@ pub fn is_lit(p: Part) -> bool {
     }
 }
 
-/// Every part of the word is a literal.
 #[logic(open)]
 pub fn word_lit(w: Word) -> bool {
     pearlite! { forall<j> 0 <= j && j < w.parts@.len() ==> is_lit(w.parts@[j]) }
 }
 
-/// Every part of every word is a literal.
 #[logic(open)]
 pub fn words_lit(ws: Seq<Word>) -> bool {
     pearlite! { forall<i> 0 <= i && i < ws.len() ==> word_lit(ws[i]) }

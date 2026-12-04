@@ -9,8 +9,6 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/tsukasaI/shguard"
 publish = false
 
-# From coding-guidelines/templates/cargo-lints.toml.example, plus
-# wildcard_enum_match_arm so a new variant cannot fall through a `_` arm.
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"

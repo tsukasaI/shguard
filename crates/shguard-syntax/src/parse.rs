@@ -1,20 +1,7 @@
-//! The parser for the v1 bash subset: lexemes to the kernel AST.
-//!
-//! Grammar over the lexer's tokens (`NL` is a newline):
-//!
-//! ```text
-//! script   := NL* ( and_or ( sep and_or )* sep? )? NL* EOF
-//! sep      := ';' NL* | NL+
-//! and_or   := pipeline ( ('&&' | '||') NL* pipeline )*
-//! pipeline := simple ( '|' NL* simple )*
-//! simple   := (Word | Redir)+        -- at least one Word
-//! ```
-//!
 //! Assumption P1 (bash reads every accepted string as the same AST) is
 //! enforced here as well: when bash would reject the input as a syntax error
 //! or could read a word as something other than a command name, the parser
-//! reports [`Unsupported`]. Accepting is not a claim that the command is
-//! safe.
+//! reports [`Unsupported`].
 
 #[cfg(test)]
 mod tests;
@@ -27,7 +14,6 @@ use shguard_kernel::ast::{
     AndOr, Connector, Link, Opaque, Part, Pipeline, Redir, Script, Simple, Word,
 };
 
-/// Most words the parser accepts in one script.
 const MAX_WORDS: usize = 4096;
 
 /// Words that bash treats as reserved when they start a command. `[[`, `{`
@@ -66,10 +52,6 @@ fn is_reserved(bytes: &[u8]) -> bool {
 /// Parses `input` into the kernel AST, or reports a construct outside the
 /// subset.
 ///
-/// The lexer runs to the end of the input first, so a lexer finding takes
-/// precedence over a parser finding wherever each one sits: a reserved word
-/// at byte 5 loses to a `$(` at byte 50.
-///
 /// # Errors
 ///
 /// Returns [`Unsupported`] with the byte offset of the offending token (the
@@ -84,7 +66,6 @@ pub fn parse(input: &[u8]) -> Result<Script, Unsupported> {
     .script()
 }
 
-/// What ended a pipeline, other than `|`.
 #[derive(Clone, Copy)]
 enum AfterPipeline {
     AndIf,
@@ -93,7 +74,6 @@ enum AfterPipeline {
     Newline,
 }
 
-/// What ended an and-or list.
 #[derive(Clone, Copy)]
 enum Sep {
     Semi,
@@ -102,9 +82,7 @@ enum Sep {
 
 struct Parser {
     lexemes: std::iter::Peekable<std::vec::IntoIter<Lexeme>>,
-    /// The input length, the offset of end-of-input errors.
     eof: usize,
-    /// Words taken so far.
     words: usize,
 }
 
@@ -131,8 +109,6 @@ impl Parser {
         Ok(Script::new(items))
     }
 
-    /// Parses an and-or list and returns the separator that ended it, or
-    /// `None` at the end of the input.
     fn and_or(&mut self) -> Result<(AndOr, Option<Sep>), Unsupported> {
         let (first, mut after) = self.pipeline()?;
         let mut rest = Vec::new();
@@ -152,8 +128,6 @@ impl Parser {
         Ok((AndOr::new(first, rest), sep))
     }
 
-    /// Parses a pipeline and returns the operator that ended it, or `None`
-    /// at the end of the input.
     fn pipeline(&mut self) -> Result<(Pipeline, Option<AfterPipeline>), Unsupported> {
         let (first, mut end) = self.simple()?;
         let mut rest = Vec::new();
@@ -175,15 +149,12 @@ impl Parser {
         Ok((Pipeline::with_first(first, rest), after))
     }
 
-    /// Parses a simple command and returns the operator that ended it, or
-    /// `None` at the end of the input.
     fn simple(&mut self) -> Result<(Simple, Option<Op>), Unsupported> {
         let eof = self.eof;
         let start = self.lexemes.peek().map_or(eof, |lexeme| lexeme.offset);
         let mut first: Option<Word> = None;
         let mut rest = Vec::new();
         let mut redirs = Vec::new();
-        // The operator that ended the command and where it stands.
         let mut end: Option<(Op, usize)> = None;
         for Lexeme { offset, token, .. } in self.lexemes.by_ref() {
             match token {
@@ -217,9 +188,8 @@ impl Parser {
     }
 }
 
-/// The error for a command that is expected but not there, looking at the
-/// operator (or the end of the input) that stands in its place. A `Newline`
-/// cannot reach it, because every caller skips newlines first.
+/// A `Newline` cannot reach this function, because every caller skips
+/// newlines first.
 fn missing_command(end: Option<(Op, usize)>, eof: usize) -> Unsupported {
     match end {
         Some((Op::Semi, offset)) => fail(UnsupportedKind::LeadingSeparator, offset),
@@ -230,10 +200,9 @@ fn missing_command(end: Option<(Op, usize)>, eof: usize) -> Unsupported {
     }
 }
 
-/// A reserved word or an assignment in command position is not a command
-/// name. Bash recognises a reserved word only where a command may start, so
-/// checking the first word of every simple command covers that position; the
-/// only mismatch is rejecting `>/dev/null if x`, which is the safe side.
+/// Checking the first word of every simple command covers the position where
+/// bash recognises a reserved word; the only mismatch is rejecting
+/// `>/dev/null if x`, which is the safe side.
 fn check_command_name(word: &LexWord, offset: usize) -> Result<(), Unsupported> {
     match word.first() {
         LexPart::Lit {

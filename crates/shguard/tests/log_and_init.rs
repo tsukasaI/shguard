@@ -1,7 +1,5 @@
-//! M16 through the real binary: the decision log, `shguard init` and the
-//! 0.9 config detection. `HOME` and `SHGUARD_CONFIG` point at temp
-//! directories, so the user's own files are never read or written. Only
-//! decisions and file shapes are pinned, never message text.
+//! `HOME` and `SHGUARD_CONFIG` point at temp directories, so the user's own
+//! files are never read or written.
 
 #[expect(
     dead_code,
@@ -35,7 +33,6 @@ fn start(mut cmd: Command, stdin: &[u8]) -> Child {
     child
 }
 
-/// The hook with `SHGUARD_CONFIG` naming `config`, which holds `text`.
 fn hook(home: &Path, config: &Path, text: &str, stdin: &[u8]) -> Output {
     ok(std::fs::write(config, text));
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_shguard"));
@@ -56,7 +53,6 @@ fn a_bash_call_adds_a_log_line() {
     let log = dir.path().join("decisions.jsonl");
     let config = dir.path().join("config.toml");
     let text = format!("decision_log = {:?}\n", log.display().to_string());
-    // A non-Bash tool gets no decision and no log file.
     let out = hook(dir.path(), &config, &text, br#"{"tool_name":"Read"}"#);
     assert_eq!(decision(&out), None);
     assert!(!log.exists());
@@ -83,7 +79,6 @@ fn no_decision_log_unless_configured() {
 fn a_log_that_cannot_be_written_leaves_the_answer() {
     let dir = ok(tempfile::tempdir());
     let config = dir.path().join("config.toml");
-    // A directory where the log file should be.
     let log = dir.path().join("is-a-dir");
     ok(std::fs::create_dir(&log));
     let text = format!("decision_log = {:?}\n", log.display().to_string());
@@ -93,9 +88,8 @@ fn a_log_that_cannot_be_written_leaves_the_answer() {
     }
 }
 
-/// A FIFO with no reader blocks the log's open forever; the hook must still
-/// answer and exit. A hang is a failure: the child is polled and killed
-/// after a generous deadline.
+/// A FIFO with no reader blocks the log's open forever, so a hang is a
+/// failure: the child is polled and killed after a deadline.
 #[cfg(unix)]
 #[test]
 fn a_fifo_at_the_log_path_does_not_hold_the_answer() {
@@ -199,7 +193,6 @@ fn init_writes_the_config_and_prints_a_blocking_hook_entry() {
         .join("config.toml");
     let text = ok(std::fs::read_to_string(&path));
     assert!(text.lines().any(|l| l == "ask_outcome = \"ask\""));
-    // The printed snippet is the last JSON object on stdout.
     let stdout = ok(String::from_utf8(out.stdout));
     let Some(start) = stdout.find("{\n") else {
         panic!("no JSON in {stdout}");
@@ -210,7 +203,6 @@ fn init_writes_the_config_and_prints_a_blocking_hook_entry() {
     assert_eq!(entry["hooks"][0]["onFailure"], "block");
     assert!(entry["hooks"][0]["command"].is_string());
 
-    // The written config is what the hook then reads: an Ask is asked.
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_shguard"));
     cmd.env("HOME", home.path()).env_remove("SHGUARD_CONFIG");
     let out = spawn(cmd, &bash("unknowntool x"));

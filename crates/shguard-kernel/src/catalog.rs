@@ -1,17 +1,5 @@
 //! The closed command catalog: per-command grammars that say how to read a
 //! command's argv.
-//!
-//! Like the AST, values are well-formed by construction: fields are
-//! `pub(crate)` and the types with an invariant are built through checked
-//! constructors. Key uniqueness is not enforced here; the catalog loader
-//! rejects duplicates.
-//!
-//! Two refinements over the plan's sketch:
-//! - `Grammar::rest` is an `Option<Role>` (`None` means no operands beyond
-//!   `positionals`), not a bare `Role`.
-//! - An option is `Opt { name: OptName, value: OptValue }`, not
-//!   `{ short, long, takes_value, value_role }`, so it always has a name and a
-//!   flag cannot carry a value role.
 
 #[cfg(creusot)]
 use creusot_std::prelude::{Clone, PartialEq, *};
@@ -35,7 +23,6 @@ pub struct ShortName {
     pub(crate) byte: u8,
 }
 
-/// A short name is printable ASCII (`0x21..=0x7E`) and not `-`.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn short_name_wf(b: u8) -> bool {
@@ -85,8 +72,6 @@ pub struct LongName {
     pub(crate) bytes: Vec<u8>,
 }
 
-/// A long name has at least one byte, does not start with `-` (that would
-/// read as `---x`), and has no `=` (the first `=` splits name from value).
 /// The literals are `-` (45) and `=` (61); logic has no byte literals.
 #[cfg(creusot)]
 #[logic(open)]
@@ -142,10 +127,10 @@ impl LongName {
 
 /// The name of an option; an option always has at least one name.
 ///
-/// The short name lives in a [`ShortName`] (printable ASCII, not `-`) and the
-/// long name in a [`LongName`] (non-empty, no leading `-`, no `=`); the enum
-/// inherits their invariants. A bare `u8` or `Vec<u8>` payload would stay
-/// mutable through a `&mut` pattern even with `#[non_exhaustive]` variants.
+/// The short name lives in a [`ShortName`] and the long name in a [`LongName`];
+/// the enum inherits their invariants. A bare `u8` or `Vec<u8>` payload would
+/// stay mutable through a `&mut` pattern even with `#[non_exhaustive]`
+/// variants.
 #[derive(Clone, Debug)]
 #[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub enum OptName {
@@ -173,9 +158,7 @@ pub enum OptValue {
     Optional(Role),
 }
 
-/// How a grammar reads a word whose known bytes start with `+`, where it
-/// would still read options (and after the first operand, without
-/// `permute`).
+/// How a grammar reads a word whose known bytes start with `+`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum PlusWords {
@@ -283,18 +266,10 @@ pub struct Grammar {
 impl Grammar {
     /// Builds a grammar.
     ///
-    /// - `positionals`: roles of the leading operands, in order.
-    /// - `rest`: the role of every operand after them; `None` means there are
-    ///   none.
-    /// - `order`: [`Order::Permute`] lets options follow operands (GNU
-    ///   style). With [`Order::Strict`], an option-looking word after the
-    ///   first operand is Unknown, because the real tool may still read it
-    ///   as an option.
-    /// - `dashdash`: [`DashDash::Ends`] means `--` ends option parsing.
-    /// - `plus`: how a `+word` is read where options are still read, and
-    ///   after the first operand with [`Order::Strict`].
-    ///
-    /// The two choices are stored as booleans.
+    /// - `rest`: the role of every operand after `positionals`; `None` means
+    ///   there are none.
+    /// - `plus`: how a `+word` is read where options are still read, and after
+    ///   the first operand with [`Order::Strict`].
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result.opts@ == opts@ && result.positionals@ == positionals@
         && result.rest == rest && result.permute == (order == Order::Permute)
@@ -335,7 +310,6 @@ impl Grammar {
     }
 }
 
-/// A command key is non-empty and every segment is non-empty.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn key_wf(key: Seq<Vec<u8>>) -> bool {
@@ -386,8 +360,6 @@ impl Row {
     /// Builds a row, or `None` when `key` is empty or has an empty segment.
     ///
     /// Subcommands are flattened into the key (`["git", "status"]`).
-    /// `runs_code` and `cwd` are stored as booleans; the accessors return the
-    /// enums again.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(match result {
         Some(r) => r.key@ == key@ && r.grammar == grammar
@@ -443,9 +415,7 @@ impl Row {
         }
     }
 
-    /// How the command relates to the working directory: [`Cwd::Changes`]
-    /// when it changes it, [`Cwd::Sensitive`] when its configuration is read
-    /// from it.
+    /// How the command relates to the working directory.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(match result {
         Cwd::Changes => self.changes_cwd,
@@ -473,7 +443,6 @@ pub struct Global {
     pub(crate) grammar: Grammar,
 }
 
-/// A global's head (the command it belongs to) is non-empty.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn head_wf(head: Seq<u8>) -> bool {

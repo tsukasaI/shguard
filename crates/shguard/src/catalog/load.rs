@@ -1,5 +1,3 @@
-//! Turns catalog TOML into kernel values and checks the whole set.
-
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -17,11 +15,8 @@ use super::dto::{
 };
 use super::{Failed, LoadError, LoadWarning};
 
-/// Command heads that the embedded catalog never gives a coverable row. A
-/// user row for one of them that does not set `runs_code` still loads, with a
-/// [`LoadWarning::CodeRunningHead`]; an embedded row without `runs_code` is a
-/// [`LoadError::CodeRunningHead`]; with `runs_code` it keeps every command
-/// under it an Ask. Each head is here for one of these reasons:
+/// Command heads that the embedded catalog never gives a coverable row.
+/// Each head is here for one of these reasons:
 ///
 /// - its option syntax is outside the grammar: dash-less bundles (`tar xf`)
 ///   or single-dash long options (`find -exec`, `ps -ef`, #1039);
@@ -33,14 +28,12 @@ use super::{Failed, LoadError, LoadWarning};
 ///
 /// The `g`-prefixed names are the Homebrew GNU builds of the same tools.
 const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
-    // Option syntax outside the grammar (#1039).
     b"tar",
     b"ps",
     b"ar",
     b"find",
     b"gtar",
     b"gfind",
-    // Shell builtins that run text or replace the shell.
     b"eval",
     b"source",
     b".",
@@ -48,7 +41,6 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
     b"command",
     b"builtin",
     b"trap",
-    // Wrappers that run another command.
     b"xargs",
     b"gxargs",
     b"env",
@@ -62,15 +54,12 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
     b"parallel",
     b"flock",
     b"strace",
-    // Remote, container and multiplexer sessions.
     b"ssh",
     b"docker",
     b"kubectl",
     b"socat",
     b"tmux",
-    // Schedules code to run later.
     b"crontab",
-    // Interpreters: their argument is a program.
     b"sed",
     b"gsed",
     b"awk",
@@ -83,7 +72,6 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
     b"bash",
     b"sh",
     b"zsh",
-    // More shells and interpreters, and the GNU builds of the wrappers.
     b"su",
     b"dash",
     b"ksh",
@@ -109,7 +97,6 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
     b"genv",
     b"gnohup",
     b"gnice",
-    // Runtimes, REPLs and template or script engines that run their argument.
     b"jruby",
     b"truffleruby",
     b"irb",
@@ -120,7 +107,6 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
     b"groovy",
     b"julia",
     b"rscript",
-    // More runtimes, REPLs and compilers that run or build their argument (#1218).
     b"r",
     b"jirb",
     b"jrubyc",
@@ -134,7 +120,6 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
     b"nodejs",
     b"mawk",
     b"nawk",
-    // More shells, and busybox, which runs any applet.
     b"mksh",
     b"ash",
     b"yash",
@@ -142,7 +127,6 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
     b"elvish",
     b"xonsh",
     b"busybox",
-    // More wrappers that run another command, and container or terminal sessions.
     b"stdbuf",
     b"setsid",
     b"chroot",
@@ -164,10 +148,6 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
 ///   a host, a daemon or an existing session outside the sandbox.
 /// - More shells (`mksh`, `ash`, `yash`, `nu`, `elvish`, `xonsh`, `pwsh`) and
 ///   `env`, which runs its operand or a `-S` string.
-///
-/// Every entry is ASCII lowercase and, except `cd` and the other
-/// working-directory builtins, an [`INEXPRESSIBLE_HEADS`] entry (a unit test
-/// checks both).
 pub(crate) const NEVER_RELAXED_HEADS: &[&[u8]] = &[
     b"eval", b"source", b".", b"exec", b"command", b"builtin", b"bash", b"sh", b"zsh", b"dash",
     b"ksh", b"fish", b"csh", b"tcsh", b"su", b"find", b"gfind", b"cd", b"pushd", b"popd", b"chdir",
@@ -175,19 +155,11 @@ pub(crate) const NEVER_RELAXED_HEADS: &[&[u8]] = &[
     b"yash", b"nu", b"elvish", b"xonsh", b"pwsh", b"env",
 ];
 
-/// Interpreters whose binaries carry a version suffix (`ruby3.1`, `python-3.10`).
 const VERSIONED_INTERPRETERS: &[&[u8]] = &[
     b"python", b"perl", b"ruby", b"php", b"lua", b"luajit", b"pwsh", b"pypy", b"ipython", b"tclsh",
     b"wish",
 ];
 
-/// Whether `head` is an [`INEXPRESSIBLE_HEADS`] entry, compared in ASCII
-/// lower case, or an interpreter name from [`VERSIONED_INTERPRETERS`]
-/// followed by a digit, or by `-` and a digit (`python3.10`, `perl5.30`,
-/// `python-3.10`, `luajit-2.1.0-beta3`), or `pythonw`
-/// (the framework GUI build) alone or followed by the same version suffix
-/// (`pythonw3.12`, `pythonw-3.12`).
-///
 /// Not an exact byte match: the default macOS filesystem is case-insensitive,
 /// so `ENV` and `Python3` reach the same binary, and the version suffix is
 /// open-ended (`python3.13t`, `python3.13-intel64`). Because only `head` is
@@ -206,16 +178,12 @@ fn is_inexpressible(head: &[u8]) -> bool {
 }
 
 /// Command heads that run code only through a known set of options (#1111).
-/// A row for one of them, or for a key under it, may cover commands, but
-/// only if it lists none of these options, or lists each with a
-/// `takes = "code"` value: an option the row does not list makes the
-/// command Unknown, and a `code` value it takes makes it an Ask. An
-/// `optional` value is read only inline (`--exec=x`), so `fd --exec rm`
+/// An `optional` value is read only inline (`--exec=x`), so `fd --exec rm`
 /// would read `rm` as an operand; it is refused. A flag that runs a program
 /// (`fd -l` runs `ls`) can only be left out, or listed as taking code.
 /// `abbrev`: the tool accepts a unique prefix of a long name (GNU
 /// `getopt_long`), so a listed long name that is a prefix of a code
-/// option's is refused too. Spellings are `-x` or `--name`.
+/// option's is refused too.
 struct CodeOptions {
     head: &'static [u8],
     opts: &'static [&'static str],
@@ -225,9 +193,8 @@ struct CodeOptions {
 const FD_CODE: &[&str] = &["-x", "--exec", "-X", "--exec-batch", "-l", "--list-details"];
 
 const CODE_OPTION_HEADS: &[CodeOptions] = &[
-    // fd runs a command per result (`-x`), per batch (`-X`), and `ls` for
-    // `-l`. clap in fd does not infer abbreviated long options. Debian and
-    // Ubuntu install it as `fdfind`.
+    // clap in fd does not infer abbreviated long options. Debian and Ubuntu
+    // install it as `fdfind`.
     CodeOptions {
         head: b"fd",
         opts: FD_CODE,
@@ -251,17 +218,14 @@ const CODE_OPTION_HEADS: &[CodeOptions] = &[
     },
 ];
 
-/// The code-running options of the head `head`, if it is in
-/// [`CODE_OPTION_HEADS`], compared ASCII case-insensitively for the reason
-/// given on [`is_inexpressible`].
+/// Compared ASCII case-insensitively for the reason given on
+/// [`is_inexpressible`].
 fn code_options(head: &[u8]) -> Option<&'static CodeOptions> {
     CODE_OPTION_HEADS
         .iter()
         .find(|c| c.head.eq_ignore_ascii_case(head))
 }
 
-/// The code option of `c` that the row option `name` can be written as, if
-/// any.
 fn code_option_hit(c: &CodeOptions, name: &OptName) -> Option<&'static str> {
     let (_, long) = names_of(name);
     c.opts.iter().copied().find(|s| {
@@ -275,10 +239,8 @@ fn code_option_hit(c: &CodeOptions, name: &OptName) -> Option<&'static str> {
     })
 }
 
-/// Where a catalog file comes from. A user hint replaces an embedded hint
-/// with the same key; the file name says nothing about the origin. The origin
-/// also decides whether a code-running head without `runs_code` is an error
-/// (embedded) or a warning (user).
+/// Where a catalog file comes from. The file name says nothing about the
+/// origin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
     /// Compiled into the binary.
@@ -298,9 +260,8 @@ pub struct Source<'a> {
     pub text: &'a str,
 }
 
-/// A loaded catalog: the kernel catalog, the rules, each rule's name
-/// (`rule_ids[i]` names the rule with `RuleId(i)`) and reason, and the
-/// hints.
+/// A loaded catalog: the kernel catalog, the rules, each rule's name and
+/// reason, and the hints.
 #[derive(Debug)]
 pub struct Loaded {
     /// The catalog rows.
@@ -316,9 +277,7 @@ pub struct Loaded {
     pub hints: Vec<Hint>,
 }
 
-/// Text added to the reason when a command under `key` is Unknown. It
-/// changes no decision and comes only from catalog files, never from the
-/// command.
+/// Text added to the reason when a command under `key` is Unknown.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hint {
     /// The command words the hint applies to (`["find"]`, `["git", "log"]`).
@@ -329,7 +288,6 @@ pub struct Hint {
 
 /// A rule `reason` or a hint `text` that passed [`text_problem`]: not empty,
 /// at most [`TEXT_CAP`] bytes, no line break, invisible or format character.
-/// Only [`GuidanceText::new`] builds one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuidanceText(String);
 
@@ -357,12 +315,9 @@ impl GuidanceText {
 pub const TEXT_CAP: usize = 300;
 
 /// Why `text` cannot be a reason or hint text, if it cannot. The text goes
-/// into the hook answer that the agent reads, so a line break (control
-/// characters, U+2028, U+2029) or an invisible or format character (zero
-/// width, bidirectional, joiner, variation selector, tag, fillers, soft
-/// hyphen and the other `Cf` characters, which can make the text read
-/// differently from its bytes or carry hidden text) is refused. The "300"
-/// in the message is tied to `TEXT_CAP` by a loader test.
+/// into the hook answer that the agent reads, so a line break or an
+/// invisible or format character (which can make the text read differently
+/// from its bytes or carry hidden text) is refused.
 fn text_problem(text: &str) -> Option<&'static str> {
     if text.trim().is_empty() {
         Some("empty text")
@@ -404,7 +359,6 @@ fn text_problem(text: &str) -> Option<&'static str> {
     }
 }
 
-/// Checks a rule `reason` or hint `text`; a bad one is recorded in `errs`.
 fn guidance(
     file: &str,
     item: impl FnOnce() -> String,
@@ -424,15 +378,14 @@ fn guidance(
     }
 }
 
-/// A row as seen by the cross-row checks. `row` is `None` when the row
-/// itself failed to build; its key still counts when it is well formed, so
-/// one bad row does not cascade into orphan and dead-rule errors.
+/// `row` is `None` when the row itself failed to build; its key still
+/// counts when it is well formed, so one bad row does not cascade into
+/// orphan and dead-rule errors.
 struct Entry {
     file: String,
     label: String,
     key: Vec<Vec<u8>>,
     row: Option<Row>,
-    /// The row produced a [`LoadWarning::CodeRunningHead`].
     warned: bool,
 }
 
@@ -446,7 +399,7 @@ pub struct Checked {
 }
 
 /// Loads and checks catalog files, and returns the [`LoadWarning`]s beside
-/// the catalog. The loader prints nothing.
+/// the catalog.
 ///
 /// A TOML or schema error stops that file only; the rows and rules of the
 /// other files are still merged and checked, and every error is returned.
@@ -461,7 +414,6 @@ pub fn load(sources: &[Source<'_>]) -> Result<Checked, Failed> {
     load_files(files, errs)
 }
 
-/// Parses every source; the ones that fail add their error to `errs`.
 pub(crate) fn parse_sources(
     sources: &[Source<'_>],
     errs: &mut Vec<LoadError>,
@@ -482,18 +434,11 @@ pub(crate) fn parse_sources(
 pub struct ParsedFile(FileDto);
 
 impl ParsedFile {
-    /// Whether the file has at least one `[[row]]`.
     pub(crate) fn has_rows(&self) -> bool {
         !self.0.row.is_empty()
     }
 }
 
-/// Parses one catalog file.
-///
-/// # Errors
-///
-/// [`LoadError::Toml`] if the text is not valid TOML or does not match the
-/// schema.
 fn parse_file(name: &str, text: &str) -> Result<ParsedFile, LoadError> {
     toml::from_str::<FileDto>(text)
         .map(ParsedFile)
@@ -515,7 +460,6 @@ pub struct ConfigHead {
     pub sandbox: Option<Vec<Vec<u8>>>,
 }
 
-/// Top-level keys of the shguard 0.9 user config that this schema lacks.
 const LEGACY_KEYS: &[&str] = &[
     "deny",
     "ask",
@@ -526,9 +470,8 @@ const LEGACY_KEYS: &[&str] = &[
     "decision_log_path",
 ];
 
-/// Parses the user config: `ask_outcome` and `decision_log` plus rows and
-/// rules in the catalog schema. The rows and rules come back as a catalog
-/// file to be merged with the others.
+/// Parses the user config. The rows and rules come back as a catalog file
+/// to be merged with the others.
 ///
 /// # Errors
 ///
@@ -574,8 +517,6 @@ pub fn parse_config(name: &str, text: &str) -> Result<(ConfigHead, ParsedFile), 
     ))
 }
 
-/// Checks the `[sandbox]` table and lowercases its heads.
-///
 /// An empty list is an error, not "off": a table that is present turns the
 /// mode on, and only an absent table turns it off.
 fn sandbox_heads(name: &str, dto: SandboxDto) -> Result<Vec<Vec<u8>>, LoadError> {
@@ -609,13 +550,6 @@ fn is_legacy(text: &str) -> bool {
         || table.get("ask_outcome").is_some_and(toml::Value::is_table)
 }
 
-/// Merges and checks parsed files. `errs` are the errors found while
-/// parsing the other files; they are returned with the ones found here.
-///
-/// # Errors
-///
-/// A [`Failed`] with every [`LoadError`] found, if there is at least one, and
-/// the [`LoadWarning`]s found beside them.
 pub(crate) fn load_files(
     files: Vec<(String, Origin, ParsedFile)>,
     errs: Vec<LoadError>,
@@ -623,13 +557,6 @@ pub(crate) fn load_files(
     load_files_split(files, errs).map(|(checked, _)| checked)
 }
 
-/// Like [`load_files`], and also the catalog without the rows that got a
-/// [`LoadWarning::CodeRunningHead`]: `Some` only when there is such a row. It
-/// has the same rules and hints as the merged catalog.
-///
-/// # Errors
-///
-/// Same as [`load_files`].
 pub(crate) fn load_files_split(
     files: Vec<(String, Origin, ParsedFile)>,
     mut errs: Vec<LoadError>,
@@ -664,7 +591,6 @@ pub(crate) fn load_files_split(
     let mut seen: HashSet<String> = HashSet::new();
     for (index, (file_name, dto)) in rule_dtos.into_iter().enumerate() {
         let file = file_name.as_str();
-        // The id is the only locator in rule errors and in the hook reason.
         if dto.id.trim().is_empty() {
             errs.push(LoadError::EmptyRuleId {
                 file: file.to_owned(),
@@ -742,8 +668,8 @@ pub(crate) fn load_files_split(
     Ok((checked, without_code_rows))
 }
 
-/// Checks one hint against the hints before it. A hint key needs no row:
-/// a hint is most useful for a command that has none (`find`).
+/// A hint key needs no row: a hint is most useful for a command that has
+/// none (`find`).
 fn build_hint(
     file: &str,
     dto: HintDto,
@@ -792,17 +718,15 @@ fn value(v: ValueDto) -> OptValue {
     }
 }
 
-/// Whether a key segment starts with `-` or `+`. Such a segment would be
-/// selected ahead of a shorter row and swallow the option (`["rm", "-rf"]`
-/// over `["rm"]`). Only a `runs_code` row may have one, and only as its last
-/// segment spelling a single option (`["python", "-c"]`, #1070): it can never
-/// cover a command, so it cannot widen Allow.
+/// Such a segment would be selected ahead of a shorter row and swallow the
+/// option (`["rm", "-rf"]` over `["rm"]`). Only a `runs_code` row may have
+/// one, and only as its last segment spelling a single option
+/// (`["python", "-c"]`, #1070): it can never cover a command, so it cannot
+/// widen Allow.
 fn option_like(key: &[String]) -> bool {
     key.iter().any(|s| s.starts_with(['-', '+']))
 }
 
-/// Whether the key's only option-like segment is the last one and reads as
-/// `-x` or `--name`.
 fn is_option_child(key: &[String]) -> bool {
     match key.split_last() {
         Some((last, init)) => !option_like(init) && spelling(last.as_bytes()).is_some(),
@@ -814,7 +738,6 @@ fn seg_bytes(key: &[String]) -> Vec<Vec<u8>> {
     key.iter().map(|s| s.as_bytes().to_vec()).collect()
 }
 
-/// Builds an option name from its `short` and `long` fields.
 fn opt_name(file: &str, row: &str, dto: &OptDto, errs: &mut Vec<LoadError>) -> Option<OptName> {
     let bad = |name: &str| LoadError::BadOptName {
         file: file.to_owned(),
@@ -1031,7 +954,6 @@ fn names_of(n: &OptName) -> (Option<ShortName>, Option<&LongName>) {
     }
 }
 
-/// Whether an option named `have` can be written as `want`.
 fn overlaps(have: &OptName, want: &OptName) -> bool {
     let (hs, hl) = names_of(have);
     let (ws, wl) = names_of(want);
@@ -1040,7 +962,6 @@ fn overlaps(have: &OptName, want: &OptName) -> bool {
     short || long
 }
 
-/// Reads `-x` or `--name` as written on argv.
 fn spelling(s: &[u8]) -> Option<OptName> {
     if let Some(rest) = s.strip_prefix(b"--") {
         LongName::new(rest.to_vec()).map(OptName::Long)
@@ -1095,8 +1016,6 @@ fn has_key(entries: &[Entry], key: &[Vec<u8>]) -> bool {
     entries.iter().any(|e| e.key == key)
 }
 
-/// #1070 A: a parent option that spells a `runs_code` child's last key
-/// segment must take a `Code` value.
 fn check_code_child(child: &Entry, entries: &[Entry], errs: &mut Vec<LoadError>) {
     let Some(row) = &child.row else { return };
     if row.runs_code() == RunsCode::No {
@@ -1327,7 +1246,6 @@ fn build_rule(
             item: format!("rule {:?}", dto.id),
         });
     }
-    // Rows whose key is a prefix of the rule's, or extends it.
     let related: Vec<&Entry> = entries
         .iter()
         .filter(|e| !e.key.is_empty() && (is_prefix(&e.key, &key) || is_prefix(&key, &e.key)))

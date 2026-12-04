@@ -1,7 +1,3 @@
-//! The script generator shared by the parser round trip and the differential
-//! tests: it renders a random script and builds the AST the parser must give
-//! back for it.
-
 use proptest::prelude::*;
 use shguard_kernel::ast::{
     AndOr, Connector, Link, Opaque, Part, Pipeline, Redir, Script, Simple, Word,
@@ -21,9 +17,7 @@ pub(crate) enum GWord {
     Single(String),
     Mixed(String, String),
     DqVar(String),
-    /// Double-quoted text without expansions; may be empty.
     Dq(String),
-    /// Every byte backslash-escaped.
     Esc(String),
     Tilde,
 }
@@ -65,7 +59,6 @@ fn gword() -> impl Strategy<Value = GWord> {
     ]
 }
 
-/// A command name that is neither reserved nor assignment-shaped.
 fn gname() -> impl Strategy<Value = GWord> {
     prop_oneof![
         3 => "x[a-z0-9./-]{0,5}".prop_map(GWord::Bare),
@@ -82,19 +75,13 @@ pub(crate) struct GSimple {
     placement: Placement,
 }
 
-/// Where the redirects of a generated command are rendered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Placement {
-    /// Before the command name.
     Before,
-    /// After the last word.
     After,
-    /// One after each word, between the words; leftovers go last.
     Between,
 }
 
-/// A redirect and whether it is spelled with the explicit descriptor where
-/// bash allows both (`>&2` or `1>&2`, `>/dev/null` or `1>/dev/null`).
 fn gredir() -> impl Strategy<Value = (Redir, bool)> {
     (
         prop_oneof![
@@ -138,7 +125,6 @@ fn gsimple() -> impl Strategy<Value = GSimple> {
 }
 
 impl GSimple {
-    /// Renders with `name` standing in for the command name when given.
     pub(crate) fn render(&self, name: Option<&str>) -> String {
         let mut parts: Vec<String> = Vec::new();
         let mut redirs = self.redirs.iter().copied().map(render_redir);

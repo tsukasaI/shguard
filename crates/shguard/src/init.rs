@@ -1,10 +1,9 @@
 //! `shguard init`: the config file it writes and the Claude Code settings
-//! snippet it prints. `main` does the file system work.
+//! snippet it prints.
 
 use serde_json::{Value, json};
 
-/// The config `shguard init` writes. Asks reach the user instead of being
-/// refused, and the decision log stays off.
+/// The config `shguard init` writes.
 pub const CONFIG_TEXT: &str = r#"# shguard config. See the README for the full schema.
 
 # What an Ask becomes: "ask" lets Claude Code ask you, "deny" refuses it

@@ -1,9 +1,5 @@
-//! The `[sandbox]` relaxed mode at the hook level: command to decision only.
-//!
-//! Every row of the table is decided twice with `ask_outcome = "ask"`: by the
-//! default settings and by settings with a `[sandbox]` table. With that
-//! outcome the wire word tells the decisions apart: `allow`, `ask` (an Ask
-//! or a command outside the parsed subset) and `deny` (a Block).
+//! With `ask_outcome = "ask"` the wire word tells the decisions apart: `allow`,
+//! `ask` (an Ask or a command outside the parsed subset) and `deny` (a Block).
 
 use proptest::prelude::{Just, Strategy, prop_oneof};
 use proptest::test_runner::{Config, TestCaseError, TestRunner};
@@ -50,7 +46,6 @@ fn wire_word(v: &Value, cmd: &str) -> String {
     }
 }
 
-/// Allow only in the relaxed mode.
 const RELAXED_ALLOW: &[&str] = &[
     "pnpm install",
     "bun test",
@@ -60,7 +55,6 @@ const RELAXED_ALLOW: &[&str] = &[
     "echo hi | pnpm run lint",
 ];
 
-/// Decided as in the default mode (the table pins what that is).
 const SAME: &[(&str, &str)] = &[
     ("go test", "ask"),
     ("ghq get x", "ask"),
@@ -250,7 +244,6 @@ fn a_user_block_rule_head_becomes_strict() {
                order = \"permute\"\ndashdash = \"ends\"\nrest = \"path\"\n\
                [[rule]]\nid = \"no-deploy\"\nkey = [\"deploy\"]\noutcome = \"block\"\n";
     let s = load(cfg);
-    // `pnpm deploy`: `deploy` is a Block-rule head, so the line stays Ask.
     assert_eq!(word(&s, "pnpm deploy", None), "ask");
     assert_eq!(word(&s, "pnpm install", None), "allow");
     assert_eq!(word(&s, "deploy x", None), "deny");
@@ -325,8 +318,6 @@ fn command() -> impl Strategy<Value = String> {
     })
 }
 
-/// Lemmas 1, 2 and 4 of the relaxed decision, and "no default Allow is
-/// dropped", at the hook level over generated lines.
 #[test]
 fn relaxing_never_raises_a_decision_and_never_changes_a_block() {
     let plain = load(DEFAULT);

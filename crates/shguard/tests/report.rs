@@ -1,6 +1,5 @@
-//! `shguard report` through the real binary, and the `class` field the hook
-//! writes. `HOME` and `SHGUARD_CONFIG` point at temp directories. The class
-//! strings are pinned (they are the log's contract); reason text is not.
+//! `HOME` and `SHGUARD_CONFIG` point at temp directories. The class strings
+//! are pinned: they are the log's contract.
 
 #[expect(
     dead_code,
@@ -142,8 +141,6 @@ fn only_twenty_classes_are_listed_but_the_total_counts_all() {
     assert_eq!(lines[20], "25\ttotal");
 }
 
-/// Reports a log with one line of the given `class` (command `SENT`) and one
-/// valid line, without and with `--show-commands`.
 fn forged_report(dir: &Path, class: &str) -> Vec<Output> {
     let body = format!(
         "{{\"class\":{},\"command\":\"SENT\"}}\n{{\"class\":\"allow\",\"command\":\"ls\"}}\n",

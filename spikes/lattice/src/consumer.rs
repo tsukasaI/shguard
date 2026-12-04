@@ -1,7 +1,3 @@
-//! (d) A downstream module that only sees `Verdict`. Neither function has a
-//! precondition tying `v` to any input, yet both can use the witness
-//! invariant, because Creusot adds `inv(*v)` as an implicit precondition.
-
 use crate::witness::Verdict;
 #[cfg(creusot)]
 use crate::words::is_lit;
@@ -9,7 +5,6 @@ use crate::words::is_lit;
 use crate::words::words_lit;
 use creusot_std::prelude::*;
 
-/// The postcondition `words_lit(..)` is provable only from the invariant.
 #[check(terminates)]
 #[ensures(match *v {
     Verdict::Allow(w) => result && words_lit(*w.words),
@@ -23,7 +18,6 @@ pub fn is_allow(v: &Verdict) -> bool {
     }
 }
 
-/// Pointwise use: any in-range part of an allowed verdict is `Lit`.
 #[check(terminates)]
 #[requires(match *v {
     Verdict::Allow(w) => i@ < w.words.len() && j@ < w.words[i@].parts@.len(),

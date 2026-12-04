@@ -1,9 +1,5 @@
 //! Byte-string helpers: equality, prefix test, ASCII case-fold and lexical
 //! path normalization.
-//!
-//! `normalize_path` is specified against `norm_l`, a logic definition
-//! written as split / filter / join over `/`-separated segments, and
-//! `fold_ascii` against `fold_l`, which folds byte by byte.
 
 #[cfg(creusot)]
 use creusot_std::prelude::*;
@@ -23,16 +19,12 @@ pub const CASE_GAP: u8 = b'a' - b'A';
 /// The smallest byte that is not ASCII.
 pub const NON_ASCII: u8 = 0x80;
 
-/// `c` with an ASCII uppercase letter mapped to its lowercase letter; every
-/// other byte is unchanged.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn fold_b(c: u8) -> u8 {
     pearlite! { if UPPER_A <= c && c <= UPPER_Z { c + CASE_GAP } else { c } }
 }
 
-/// `b` with `fold_b` applied to every byte. Defined by recursion on the last
-/// byte.
 #[cfg(creusot)]
 #[logic(open)]
 #[variant(b.len())]
@@ -46,7 +38,6 @@ pub fn fold_l(b: Seq<u8>) -> Seq<u8> {
     }
 }
 
-/// `fold_l` keeps the length and folds each byte.
 #[cfg(creusot)]
 #[logic]
 #[variant(b.len())]
@@ -143,8 +134,6 @@ pub fn starts_with(s: &[u8], prefix: &[u8]) -> bool {
     true
 }
 
-/// All `/`-separated segments of `p`, empty ones included, so `"/a//"`
-/// gives `["", "a", "", ""]`. Defined by recursion on the last byte.
 #[cfg(creusot)]
 #[logic(open)]
 #[variant(p.len())]
@@ -165,14 +154,12 @@ pub fn split_segs(p: Seq<u8>) -> Seq<Seq<u8>> {
     }
 }
 
-/// A segment survives normalization unless it is empty or `.`.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn keep_seg(s: Seq<u8>) -> bool {
     s.len() > 0 && !(s.len() == 1 && s[0] == DOT)
 }
 
-/// The segments of `ss` that `keep_seg` accepts, in order.
 #[cfg(creusot)]
 #[logic(open)]
 #[variant(ss.len())]
@@ -186,7 +173,6 @@ pub fn filter_segs(ss: Seq<Seq<u8>>) -> Seq<Seq<u8>> {
     }
 }
 
-/// The segments of `ss` joined with single `/` separators.
 #[cfg(creusot)]
 #[logic(open)]
 #[variant(ss.len())]
@@ -202,9 +188,6 @@ pub fn join_segs(ss: Seq<Seq<u8>>) -> Seq<u8> {
     }
 }
 
-/// The lexical normal form of `p`: drop empty and `.` segments, keep `..`,
-/// rejoin with `/`, and keep a leading `/`. With nothing left, an absolute
-/// path is `/` and a relative one `.`; the empty path stays empty.
 #[cfg(creusot)]
 #[logic(open)]
 pub fn norm_l(p: Seq<u8>) -> Seq<u8> {
@@ -220,7 +203,6 @@ pub fn norm_l(p: Seq<u8>) -> Seq<u8> {
     }
 }
 
-/// `split_segs` always yields at least one segment.
 #[cfg(creusot)]
 #[logic]
 #[variant(p.len())]
@@ -231,7 +213,6 @@ pub fn lemma_split_nonempty(p: Seq<u8>) {
     }
 }
 
-/// Pushing then popping is the identity.
 #[cfg(creusot)]
 #[logic]
 #[ensures(s.push_back(x).pop_back() == s)]
@@ -240,7 +221,6 @@ pub fn lemma_snoc_pop<T>(s: Seq<T>, x: T) {
     proof_assert! { s.push_back(x).pop_back().ext_eq(s) }
 }
 
-/// Extending a slice of `p` by the next byte.
 #[cfg(creusot)]
 #[logic]
 #[requires(0 <= s && s <= i && i < p.len())]
@@ -252,7 +232,6 @@ pub fn lemma_sub_snoc(p: Seq<u8>, s: Int, i: Int) {
     proof_assert! { p.subsequence(0, i + 1).pop_back().ext_eq(p.subsequence(0, i)) }
 }
 
-/// Appending to a concatenation, and the empty-sequence units.
 #[cfg(creusot)]
 #[logic]
 #[ensures(a.concat(b).push_back(x) == a.concat(b.push_back(x)))]
@@ -266,7 +245,6 @@ pub fn lemma_concat_laws(a: Seq<u8>, b: Seq<u8>, c: Seq<u8>, x: u8) {
     proof_assert! { Seq::empty().concat(a).ext_eq(a) }
 }
 
-/// Re-associates the two shapes `emit_seg` produces on `a ++ j`.
 #[cfg(creusot)]
 #[logic]
 #[ensures(j.len() == 0 ==> a.concat(j).concat(x) == a.concat(x))]
@@ -278,8 +256,6 @@ pub fn lemma_emit_assoc(a: Seq<u8>, j: Seq<u8>, x: Seq<u8>) {
     }
 }
 
-/// The segments completed before position `s` (a segment start): none when
-/// `s` is 0, else every segment of `p[..s - 1]`.
 #[cfg(creusot)]
 #[logic(open)]
 fn done_segs(p: Seq<u8>, s: Int) -> Seq<Seq<u8>> {
@@ -290,7 +266,6 @@ fn done_segs(p: Seq<u8>, s: Int) -> Seq<Seq<u8>> {
     }
 }
 
-/// The leading `/` of an absolute path, or nothing.
 #[cfg(creusot)]
 #[logic(open)]
 fn lead(p: Seq<u8>) -> Seq<u8> {
@@ -301,8 +276,6 @@ fn lead(p: Seq<u8>) -> Seq<u8> {
     }
 }
 
-/// While scanning a segment that starts at `s`, the segments of `p[..i]`
-/// are the completed ones followed by the partial `p[s..i]`.
 #[cfg(creusot)]
 #[logic]
 #[variant(i - s)]
@@ -328,7 +301,6 @@ pub fn lemma_split_prefix(p: Seq<u8>, s: Int, i: Int) {
     }
 }
 
-/// Filtering distributes over appending one segment.
 #[cfg(creusot)]
 #[logic]
 #[ensures(filter_segs(ss.push_back(x))
@@ -337,8 +309,6 @@ pub fn lemma_filter_snoc(ss: Seq<Seq<u8>>, x: Seq<u8>) {
     lemma_snoc_pop(ss, x)
 }
 
-/// Joining after appending one segment adds a separator unless it is the
-/// first.
 #[cfg(creusot)]
 #[logic]
 #[ensures(join_segs(ss.push_back(x))
@@ -347,8 +317,6 @@ pub fn lemma_join_snoc(ss: Seq<Seq<u8>>, x: Seq<u8>) {
     lemma_snoc_pop(ss, x)
 }
 
-/// Appends the segment `p[s..e]` to `out` if `keep_seg` accepts it, after a
-/// `/` unless `first`. Returns whether `out` still holds no segment.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(s@ <= e@ && e@ <= p@.len()))]
 #[cfg_attr(creusot, ensures(if keep_seg(p@.subsequence(s@, e@)) {
@@ -469,7 +437,6 @@ mod tests {
         let mut v = b"/ETC/Git@[`z{".to_vec();
         fold_ascii(&mut v);
         assert_eq!(v, b"/etc/git@[`z{");
-        // Non-ASCII bytes are unchanged (`\u{17F}`, long s, is 0xC5 0xBF).
         let mut s = "~/.\u{17F}SH".as_bytes().to_vec();
         fold_ascii(&mut s);
         assert_eq!(s, "~/.\u{17F}sh".as_bytes());

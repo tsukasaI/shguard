@@ -2,8 +2,7 @@
 //!
 //! Assumption P1 (bash reads every accepted string as the same AST) is won or
 //! lost here, so the rule is: when unsure what bash does with a byte
-//! sequence, it is `Unsupported`. Accepting is not a claim that the command
-//! is safe.
+//! sequence, it is `Unsupported`.
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -11,46 +10,27 @@ pub(crate) mod tests;
 #[cfg(kani)]
 mod kani;
 
-/// Longest input the lexer looks at, in bytes.
 const MAX_INPUT_LEN: usize = 64 * 1024;
 
-/// A separator or control operator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Op {
-    /// `;`
     Semi,
-    /// A newline.
     Newline,
-    /// `&&`
     AndIf,
-    /// `||`
     OrIf,
-    /// `|`
     Pipe,
 }
 
-/// Whether a literal came from quotes or an escape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Quoting {
-    /// Plain bytes in the source.
     Unquoted,
-    /// From `'..'`, `".."` or a backslash escape.
     Quoted,
 }
 
-/// One piece of a word.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum LexPart {
-    /// Literal bytes; empty for `''` and `""`.
-    Lit {
-        /// The bytes after quote removal.
-        bytes: Vec<u8>,
-        /// How they were written.
-        quoting: Quoting,
-    },
-    /// `$NAME` or `${NAME}` inside double quotes; holds the name.
+    Lit { bytes: Vec<u8>, quoting: Quoting },
     Var(Vec<u8>),
-    /// An unquoted leading `~` followed by the end of the word or `/`.
     Tilde,
 }
 
@@ -62,25 +42,21 @@ pub(crate) struct LexWord {
 }
 
 impl LexWord {
-    /// Builds a word from its first part and the parts after it.
     #[must_use]
     pub(crate) fn new(first: LexPart, rest: Vec<LexPart>) -> LexWord {
         LexWord { first, rest }
     }
 
-    /// The first part.
     #[must_use]
     pub(crate) fn first(&self) -> &LexPart {
         &self.first
     }
 
-    /// The parts after the first.
     #[must_use]
     pub(crate) fn rest(&self) -> &[LexPart] {
         &self.rest
     }
 
-    /// Splits the word into its first part and the parts after it.
     #[must_use]
     pub(crate) fn into_parts(self) -> (LexPart, Vec<LexPart>) {
         (self.first, self.rest)
@@ -98,28 +74,18 @@ impl LexWord {
     }
 }
 
-/// A redirect the subset accepts: the same closed set as the kernel's
-/// `Redir`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LexRedir {
-    /// `2>&1`.
     ErrToOut,
-    /// `>&2` or `1>&2`.
     OutToErr,
-    /// `>/dev/null` or `1>/dev/null`.
     OutDevNull,
-    /// `2>/dev/null`.
     ErrDevNull,
 }
 
-/// A lexed token. Blanks are not tokens.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Token {
-    /// A word.
     Word(LexWord),
-    /// A redirect.
     Redir(LexRedir),
-    /// An operator.
     Op(Op),
 }
 
@@ -192,12 +158,10 @@ pub enum UnsupportedKind {
     /// A special or positional parameter inside double quotes.
     #[error("special or positional parameter")]
     SpecialParameter,
-    /// `$NAME` inside double quotes with a non-ASCII byte right after the
-    /// name: bash may count that byte as part of the name.
+    /// `$NAME` inside double quotes with a non-ASCII byte right after the name.
     #[error("`$NAME` followed by a non-ASCII byte")]
     NameBeforeNonAscii,
-    /// A backslash right after a byte >= 0x80: in some multibyte locales the
-    /// backslash is part of that character and escapes nothing.
+    /// A backslash right after a byte >= 0x80.
     #[error("backslash after a non-ASCII byte")]
     BackslashAfterNonAscii,
     /// A `$` inside double quotes that starts no variable and is not followed
@@ -224,32 +188,27 @@ pub enum UnsupportedKind {
     #[error("`>&` operand other than one digit")]
     DupOperand,
     /// A well-formed `>&D` or `>/dev/null` redirect that is not one of the
-    /// four the subset accepts: `2>&1`, `>&2` / `1>&2`, `>/dev/null` /
-    /// `1>/dev/null` and `2>/dev/null`.
+    /// four the subset accepts.
     #[error("redirect other than 2>&1, >&2, >/dev/null or 2>/dev/null")]
     RedirectDescriptor,
     /// A `>` target other than `/dev/null`.
     #[error("redirect target other than /dev/null")]
     RedirectTarget,
-    /// A `;` where a command must start: at the start of the script or right
-    /// after another separator (`;a`, `a; ;b`, `a\n;b`), or right after `|`,
-    /// `&&` or `||` (`a |;`). Reported by the parser.
+    /// A `;` where a command must start. Reported by the parser.
     #[error("`;` where a command must start")]
     LeadingSeparator,
     /// A `|`, `&&` or `||` where a command must start, or the end of the
-    /// input right after one (`| a`, `a |`, `a &&`). Reported by the parser.
+    /// input right after one. Reported by the parser.
     #[error("missing command")]
     MissingCommand,
-    /// A command with redirects but no word (`>/dev/null`). Reported by the
-    /// parser.
+    /// A command with redirects but no word. Reported by the parser.
     #[error("redirect without a command")]
     RedirectOnly,
-    /// An assignment-shaped first word (`FOO=1 cmd`). Reported by the
-    /// parser.
+    /// An assignment-shaped first word. Reported by the parser.
     #[error("assignment")]
     Assignment,
-    /// An unquoted reserved word as the first word of a command (`if`,
-    /// `time`, `!`, ...). Reported by the parser.
+    /// An unquoted reserved word as the first word of a command. Reported by
+    /// the parser.
     #[error("reserved word")]
     ReservedWord,
     /// More than 4096 words in the script. Reported by the parser.
@@ -258,7 +217,7 @@ pub enum UnsupportedKind {
 }
 
 /// A construct outside the subset, and where it starts. The lexer reports the
-/// first one it meets; the parser only runs on input the lexer accepted.
+/// first one it meets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("unsupported at byte {offset}: {kind}")]
 pub struct Unsupported {
@@ -269,26 +228,15 @@ pub struct Unsupported {
     pub offset: usize,
 }
 
-/// A token and the byte offset where it starts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Lexeme {
-    /// Byte index in the input where the token starts. For a redirect it is
-    /// the start of the whole redirect, descriptor included.
     pub(crate) offset: usize,
-    /// Byte index in the input just past the token (exclusive), so
-    /// `input[offset..end]` is its exact source text. A word's text spans
-    /// its quotes and escapes.
+    /// Byte index in the input just past the token (exclusive). A word's text
+    /// spans its quotes and escapes.
     pub(crate) end: usize,
-    /// The token.
     pub(crate) token: Token,
 }
 
-/// Lexes `input`, or reports the first construct outside the subset.
-///
-/// # Errors
-///
-/// Returns [`Unsupported`] for the first byte sequence the subset does not
-/// cover.
 pub(crate) fn lex(input: &[u8]) -> Result<Vec<Lexeme>, Unsupported> {
     if input.len() > MAX_INPUT_LEN {
         return Err(fail(UnsupportedKind::InputTooLarge, 0));
@@ -308,15 +256,13 @@ fn is_blank(b: u8) -> bool {
     b == b' ' || b == b'\t'
 }
 
-/// Bytes that end an unquoted word.
 fn is_word_terminator(b: u8) -> bool {
     is_blank(b) || matches!(b, b';' | b'\n' | b'&' | b'|' | b'<' | b'>' | b'(' | b')')
 }
 
-/// The end-of-token set that `>&D` and a bare `~` are checked against. It is
-/// narrower than `is_word_terminator` on purpose: `(` and `)` are
-/// unsupported anyway, so a tilde or dup operand next to them stays
-/// unsupported rather than guessing.
+/// Narrower than `is_word_terminator` on purpose: `(` and `)` are unsupported
+/// anyway, so a tilde or dup operand next to them stays unsupported rather
+/// than guessing.
 fn is_token_end(b: Option<u8>) -> bool {
     match b {
         None => true,
@@ -332,12 +278,11 @@ fn is_name_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
 }
 
-/// True when `bytes` starts with `NAME=` or `NAME+=` (bash's `assignment()`
-/// accepts both, and tilde-expands after either).
+/// Both `NAME=` and `NAME+=` count: bash's `assignment()` accepts both, and
+/// tilde-expands after either.
 ///
 /// A byte >= 0x80 counts as a possible name byte: whether it is one depends on
-/// the locale and the bash build (bash 5.3p9 took Latin-1 letter bytes into
-/// names), so `ê=~` must not be read as a plain word.
+/// the locale and the bash build, so `ê=~` must not be read as a plain word.
 pub(crate) fn starts_with_assignment(bytes: &[u8]) -> bool {
     let may_be_name_start = |b: u8| is_name_start(b) || b >= 0x80;
     let may_be_name_byte = |b: u8| is_name_byte(b) || b >= 0x80;
@@ -372,8 +317,6 @@ impl Parts {
         Parts::of(LexPart::Lit { bytes, quoting })
     }
 
-    /// Adds a part at the end, merging it into the last one when both are
-    /// literals with the same quoting.
     fn push(&mut self, part: LexPart) {
         if let LexPart::Lit {
             bytes: last,
@@ -395,7 +338,6 @@ impl Parts {
         self.push(other.last);
     }
 
-    /// Adds a byte inside double quotes, where every literal is quoted.
     fn push_quoted_byte(&mut self, byte: u8) {
         if let LexPart::Lit {
             bytes,
@@ -412,8 +354,6 @@ impl Parts {
         }
     }
 
-    /// Adds a variable inside double quotes. The empty literal that `""`
-    /// starts with is dropped, so `"$X"` is exactly one `Var`.
     fn push_var(&mut self, name: Vec<u8>) {
         let old = std::mem::replace(&mut self.last, LexPart::Var(name));
         if !matches!(&old, LexPart::Lit { bytes, .. } if bytes.is_empty()) {
@@ -421,8 +361,8 @@ impl Parts {
         }
     }
 
-    /// The word so far looks like `NAME=...` and ends in an unquoted `=` or
-    /// `:`, which is where bash tilde-expands outside POSIX mode.
+    /// Where bash tilde-expands outside POSIX mode: an unquoted `=` or `:`
+    /// ending a `NAME=...` word.
     fn tilde_would_expand(&self) -> bool {
         let first = self.init.first().unwrap_or(&self.last);
         let starts_assignment = matches!(
@@ -539,9 +479,8 @@ impl Lexer<'_> {
         }
     }
 
-    /// A digit run that starts a token and is directly followed by `>` is a
-    /// descriptor; `a2>&1` never gets here because `a2` is lexed as a word.
-    /// Consumes the digits when it returns `Some`.
+    /// `a2>&1` never gets here because `a2` is lexed as a word. Consumes the
+    /// digits when it returns `Some`.
     fn io_number(&mut self) -> Result<Option<u8>, Unsupported> {
         let start = self.pos;
         let rest = self.input.get(start..).unwrap_or_default();
@@ -558,7 +497,6 @@ impl Lexer<'_> {
         }
     }
 
-    /// `self.pos` is at the `>`; `start` is where the redirect began.
     fn redirect(&mut self, start: usize, from: u8) -> Result<Token, Unsupported> {
         match self.peek_at(1) {
             Some(b'>') => Err(fail(UnsupportedKind::AppendRedirect, start)),
@@ -602,8 +540,6 @@ impl Lexer<'_> {
         }
     }
 
-    /// Lexes one word starting with `first`, the byte at `self.pos`. The
-    /// caller guarantees `first` is not a word terminator.
     fn word(&mut self, first: u8) -> Result<LexWord, Unsupported> {
         let mut parts = self.chunk(first, None)?;
         while let Some(b) = self.peek()
@@ -615,9 +551,6 @@ impl Lexer<'_> {
         Ok(parts.into_word())
     }
 
-    /// Lexes the next unit of a word: a quoted string, an escaped byte, a
-    /// leading tilde or one plain byte. `b` is the byte at `self.pos`;
-    /// `so_far` is `None` for the first unit of the word.
     fn chunk(&mut self, b: u8, so_far: Option<&Parts>) -> Result<Parts, Unsupported> {
         let at = self.pos;
         if is_control(b) {
@@ -656,7 +589,6 @@ impl Lexer<'_> {
         }
     }
 
-    /// Rejects the backslash at `self.pos` when the byte before it is >= 0x80.
     /// In SJIS, GBK, GB18030 and Big5 locales `\` (0x5C) can be the trail byte
     /// of a multibyte character, and bash then does not treat it as an escape
     /// (`echo \x83\;printf BOOM` runs `printf`). The test is "previous byte
@@ -672,8 +604,6 @@ impl Lexer<'_> {
         }
     }
 
-    /// The byte after the backslash at `self.pos`, after checking that it is
-    /// neither the end of input, a newline nor a control byte.
     fn escaped_byte(&self) -> Result<u8, Unsupported> {
         match self.peek_at(1) {
             None => Err(fail(UnsupportedKind::BackslashAtEnd, self.pos)),
@@ -742,9 +672,6 @@ impl Lexer<'_> {
         Ok(parts)
     }
 
-    /// `self.pos` is at a `$` inside double quotes. Returns the variable name
-    /// for `$NAME`/`${NAME}`; a `$` right before the closing quote is a
-    /// literal `$` and yields `None`.
     fn dollar_in_quotes(&mut self) -> Result<Option<Vec<u8>>, Unsupported> {
         let at = self.pos;
         match self.peek_at(1) {
@@ -787,7 +714,6 @@ impl Lexer<'_> {
         }
     }
 
-    /// The longest `[A-Za-z_][A-Za-z0-9_]*` starting at `from`, or empty.
     fn name_at(&self, from: usize) -> &[u8] {
         let rest = self.input.get(from..).unwrap_or_default();
         match rest.split_first() {

@@ -362,8 +362,6 @@ fn earliest_construct_wins() {
     assert_eq!(err(b"a \x01 ("), (K::ControlByte, 2));
 }
 
-// --- property tests ---
-
 #[derive(Clone, Debug)]
 enum DqSeg {
     Lit(String),
@@ -572,7 +570,6 @@ fn expected(g: &Gen) -> Token {
     }
 }
 
-/// Bytes biased to the shell metacharacters, shared with the parser tests.
 pub(crate) fn interesting_bytes() -> impl Strategy<Value = Vec<u8>> {
     prop::collection::vec(
         prop_oneof![
