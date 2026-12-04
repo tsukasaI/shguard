@@ -178,8 +178,9 @@ fn is_inexpressible(head: &[u8]) -> bool {
 }
 
 /// Command heads that run code only through a known set of options (#1111).
-/// An `optional` value is read only inline (`--exec=x`), so `fd --exec rm`
-/// would read `rm` as an operand; it is refused. A flag that runs a program
+/// A row under one may list such an option only with a `takes = "code"`
+/// value. An `optional` code value is refused: it is read only inline
+/// (`--exec=x`), so `fd --exec rm` would read `rm` as an operand. A flag that runs a program
 /// (`fd -l` runs `ls`) can only be left out, or listed as taking code.
 /// `abbrev`: the tool accepts a unique prefix of a long name (GNU
 /// `getopt_long`), so a listed long name that is a prefix of a code

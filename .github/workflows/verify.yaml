@@ -41,7 +41,8 @@ jobs:
           fi
           # No pipefail here: only perl's exit status counts, so an awk or tr
           # failure reads as an empty section, which fails closed. awk still
-          # reads all its input.
+          # reads all its input. Bare-URL lines are dropped so the session-URL
+          # footer alone does not count as a filled section.
           section=$(printf '%s\n' "$PR_BODY" | tr -d '\r' \
             | awk '/^## P2 audit[[:space:]]*$/ && !done { on = 1; next } on && /^## / { on = 0; done = 1 } on { print }' \
             | perl -0pe 's/<!--.*?-->//gs; s{^[ \t]*https?://\S+[ \t]*$}{}mg; s/\A\s+//; s/\s+\z//')

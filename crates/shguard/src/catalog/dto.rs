@@ -91,7 +91,8 @@ pub(super) struct OptDto {
     pub(super) value: ValueDto,
 }
 
-/// `source` is optional so that a missing one is its own load error rather than a serde error.
+/// `source` is optional so that a missing one is its own load error rather
+/// than a serde error.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RowDto {

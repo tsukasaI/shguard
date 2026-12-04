@@ -15,9 +15,10 @@
 # reads `/x`'s `.git/config`. The row takes no operand either, so any
 # subcommand without a row below (`reset`, `clean`, `checkout`, `restore`,
 # `rebase`, ...) is Unknown and asked; they have no rows, hence no rules.
-# `checkout` and `restore` stay out because a row cannot require an option: `git checkout
-# -b x` and `git restore --staged f` are harmless, but `git checkout f` and
-# `git restore f` throw away local changes. Use `git switch -c` instead.
+# `checkout` and `restore` stay out because a row cannot require an option:
+# `git checkout -b x` and `git restore --staged f` are harmless, but
+# `git checkout f` and `git restore f` throw away local changes. Use
+# `git switch -c` instead.
 [[row]]
 key = ["git"]
 source = "https://git-scm.com/docs/git"

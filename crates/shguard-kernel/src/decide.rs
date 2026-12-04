@@ -5,6 +5,8 @@
 //! Everything here only raises a decision. Soundness means no wrong Allow,
 //! so a notion that fires more often than intended is safe.
 //!
+//! Points a future edit must keep:
+//!
 //! - An uncovered simple command contributes Ask (its classification reason)
 //!   and nothing else, so a Block rule on a command whose parse fails yields
 //!   Ask, not Block.
@@ -12,11 +14,11 @@
 //!   volumes are case-insensitive (`.GIT` is `.git` there). On a
 //!   case-sensitive filesystem this over-matches (`/ETC` hits `/etc`), which
 //!   only raises decisions.
-//! - With agreeing heads, a pattern matches when either reading holds: on
-//!   keys (`path_key`), or on the pattern's folded lead against the word's
-//!   normalized lead. The loader admits only targets in normal form, so for
-//!   them the second reading adds nothing; it is kept so the key reading
-//!   only adds hits.
+//! - For `Exact`, `Prefix` and `Under`, with agreeing heads a pattern matches
+//!   when either reading holds: on keys (`path_key`), or on the pattern's
+//!   folded lead against the word's normalized lead. The loader admits only
+//!   targets in normal form, so for them the second reading adds nothing; it
+//!   is kept so the key reading only adds hits.
 //! - Deliberately more permissive: a pattern with an opaque part beyond a
 //!   leading `~` (`$HOME/x`) matches every word.
 
