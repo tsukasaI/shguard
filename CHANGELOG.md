@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.15.0 - 2026-12-04
+
+### Added
+
+- An opt-in `[sandbox]` mode with `strict_heads`. With it, a command whose
+  head no catalog row names is Allow (logged as `allow_relaxed`) instead of
+  Ask, unless one of its words is opaque, starts with `=`, has a non-ASCII
+  byte in its last path component, or is a strict head, or its name starts
+  with a strict head (`ghq` for `gh`, `cdk` for `cd`). The strict heads are
+  the configured `strict_heads` names, the built-in never-relaxed heads
+  (shells, string evaluators, `env`, `su`, `find`, cwd builtins, `ssh`,
+  `docker`, `podman`, `kubectl`, ...) and the first word of every Block rule.
+  One strict command anywhere in the line turns the relaxation off for the
+  whole line. A call with `dangerouslyDisableSandbox: true` is decided
+  without it. This Allow rests on a new assumption, P4: the harness sandbox
+  is enabled. shguard does not check that; it only reads the call's
+  `dangerouslyDisableSandbox`. Whatever a sandboxed process can reach then
+  runs unprompted (`curl x | python3` is Allow in this mode); see
+  docs/threat-model.md. Block and every command a row covers keep their
+  decision, and without `[sandbox]` nothing is relaxed. `shguard check`
+  prints the strict heads in effect (#1345).
+
+### Changed
+
+- A Bash call whose `dangerouslyDisableSandbox` is present but not a boolean
+  is malformed input (Ask), with or without `[sandbox]` (#1345).
+
 ## 0.14.0 - 2026-11-18
 
 ### Added
