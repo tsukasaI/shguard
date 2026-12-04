@@ -1,7 +1,6 @@
-# Per coding-guidelines/patterns/tooling.md: keep the built-in rule set.
-# No custom rules or allowlist yet — suppressions need an audit trail; add
-# an [allowlist] only when a real false positive appears, never for a real
-# leaked credential (rotate it instead).
+# No custom rules or allowlist: suppressions need an audit trail. Add an
+# [allowlist] only for a real false positive, never for a real leaked
+# credential (rotate it instead).
 
 [extend]
 useDefault = true

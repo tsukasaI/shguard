@@ -1,7 +1,3 @@
-# Per coding-guidelines/patterns/tooling.md: lefthook is the mandated
-# pre-commit orchestrator; every job here is a zero-warnings gate (a warning
-# fails the commit). Rust-only workspace.
-
 pre-commit:
   parallel: true
   commands:
@@ -16,21 +12,13 @@ pre-commit:
       glob: "*.rs"
       run: cargo clippy --workspace --all-targets -- -D warnings
 
-# Every pre-push job reported "no matching push files" and skipped (#1010),
-# observed on `--no-track` worktree branches with lefthook 2.1.15: when the
-# push-file list comes out empty, build_command.go returns
-# SkipError{NoPushFiles} for any command whose `run` has no files template.
-# It does not skip when `run` contains a files template that expands to
-# something (or when --force is given).
-#
-# These jobs are whole-workspace gates and never need the changed-file list,
-# so each one starts with `: {all_files}`: a no-op whose only purpose is to
-# make the template non-empty. `glob` keeps the expansion to one path. It is
-# matched against repo-relative paths BEFORE `root` strips its prefix, so a
-# job with `root` must glob the full path, or every file is filtered out
-# ("no files for inspection"). (`files:` overrides and a hook-level `files:` do NOT help; a
-# `# {all_files}` comment does not count; {files}/{push_files} are the empty
-# push list itself.)
+# Each pre-push job starts with `: {all_files}`, a no-op that makes the files
+# template non-empty. Without it lefthook skips the job with "no matching push
+# files" on `--no-track` worktree branches (#1010). `glob` keeps the expansion
+# to one path; it is matched against repo-relative paths BEFORE `root` strips
+# its prefix, so a job with `root` must glob the full path. `files:` overrides
+# and a hook-level `files:` do NOT help; a `# {all_files}` comment does not
+# count; {files}/{push_files} are the empty push list itself.
 #
 # prepush-sandbox (dotfiles): git push runs these outside Claude Code's
 # sandbox, so jobs that build or run the repo's code (build scripts, proc
@@ -52,18 +40,16 @@ pre-push:
     cargo-deny:
       glob: "Cargo.toml"
       run: ": {all_files}; cargo deny check"
-    # Proves from source (verif/ is gitignored, #1005). Run from
-    # the crate directory: 0.14 has no `prove` subcommand and no `-p`. Skipped
-    # where Creusot is not installed (verify.yaml's `proofs` job runs the
-    # proof in CI). The spike keeps its own job as the M1 ADR's evidence.
+    # Proves from source (verif/ is gitignored, #1005), run from the crate
+    # directory: 0.14 has no `prove` subcommand and no `-p`. Skipped where
+    # Creusot is not installed. The spike keeps its own job as the M1 ADR's
+    # evidence.
     proof:
       root: "spikes/lattice/"
       glob: "spikes/lattice/Cargo.toml"
       skip:
         - run: "! command -v cargo-creusot"
       run: ": {all_files}; prepush-sandbox cargo creusot --span-mode relative"
-    # The kernel is a workspace member: why3find.json and verif/ live at the
-    # workspace root, and the run starts from the crate directory.
     proof-kernel:
       root: "crates/shguard-kernel/"
       glob: "crates/shguard-kernel/Cargo.toml"
