@@ -408,7 +408,7 @@ enum Gen {
 
 fn seg() -> impl Strategy<Value = Seg> {
     prop_oneof![
-        "[a-zA-Z0-9_./+,@%:!-][a-zA-Z0-9_./=+,@%:!-]{0,5}".prop_map(Seg::Unq),
+        "[a-zA-Z0-9_./=+,@%:!-]{1,6}".prop_map(Seg::Unq),
         "[ -&(-~]{0,8}".prop_map(Seg::Sq),
         prop::collection::vec(
             prop_oneof![
@@ -424,7 +424,13 @@ fn seg() -> impl Strategy<Value = Seg> {
 
 fn gen_token() -> impl Strategy<Value = Gen> {
     prop_oneof![
-        3 => (any::<bool>(), prop::collection::vec(seg(), 1..4)).prop_map(|(tilde, mut segs)| {
+        3 => (
+            any::<bool>(),
+            prop::collection::vec(seg(), 1..4).prop_filter("a word-leading `=` is refused", |segs| {
+                !matches!(segs.first(), Some(Seg::Unq(u)) if u.starts_with('='))
+            }),
+        )
+            .prop_map(|(tilde, mut segs)| {
             if tilde {
                 segs.insert(0, Seg::TildeSlash);
             }
@@ -595,7 +601,7 @@ fn expected(g: &Gen) -> Token {
 pub(crate) fn interesting_bytes() -> impl Strategy<Value = Vec<u8>> {
     prop::collection::vec(
         prop_oneof![
-            9 => prop::sample::select(b" \t\n;&|<>()'\"\\$`{}*?[~#=:+/0123456789aA_!".to_vec()),
+            9 => prop::sample::select(b" \t\n;&|<>()'\"\\$`{}*?[~#^=:+/0123456789aA_!".to_vec()),
             1 => any::<u8>(),
         ],
         0..128,
@@ -625,7 +631,9 @@ proptest! {
     fn inserted_expansion_is_rejected(
         tokens in prop::collection::vec(gen_token(), 0..6),
         at in 0usize..8,
-        bad in prop::sample::select(vec!["`x`", "$(x)", "*", "a*b", "$X", "a`b"]),
+        bad in prop::sample::select(vec![
+            "`x`", "$(x)", "*", "a*b", "$X", "a`b", "a^b", "a#b", "=x",
+        ]),
     ) {
         let mut pieces: Vec<String> = tokens.iter().map(render).collect();
         pieces.insert(at.min(pieces.len()), bad.to_string());

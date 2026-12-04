@@ -96,6 +96,8 @@ const SAME: &[(&str, &str)] = &[
     ("env =rm -rf .git", "ask"),
     ("nice =git push --force", "ask"),
     ("env '=rm' -rf .git", "ask"),
+    ("'=rm' -rf .git", "ask"),
+    ("nice '=git' push --force", "ask"),
     ("cp x =cargo", "ask"),
     ("cp x '=cargo'", "allow"),
     ("rm -rf .gitt#", "ask"),
