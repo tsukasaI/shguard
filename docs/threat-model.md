@@ -21,7 +21,11 @@ The claim holds under three assumptions. Outside them, Allow says nothing.
   accepts as the same syntax tree. This is checked by differential tests
   against bash, brush-parser and shfmt, not proved. The agreement is shown
   for the C and UTF-8 charsets only; other locales and multibyte encodings
-  (SJIS, GBK) are not covered (#1065).
+  (SJIS, GBK) are not covered (#1065). Agreement with zsh is not checked.
+  The parser refuses three forms that bash reads as literals and zsh
+  expands: an unquoted word that starts with `=` (`=cmd` is the path of
+  `cmd`), and an unquoted `^` or a `#` inside a word (glob operators under
+  `EXTENDED_GLOB`).
 - **P2, each row matches its tool.** A row's grammar (which options exist,
   which take a value, whether operands are paths) matches the real tool's
   argument parsing. Rows are written from the tool's documentation or

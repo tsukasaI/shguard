@@ -143,6 +143,14 @@ pub enum UnsupportedKind {
     /// An unquoted `#` at the start of a word.
     #[error("comment")]
     Comment,
+    /// An unquoted `^` anywhere in a word, or `#` after its first byte: the
+    /// zsh extended-glob operators.
+    #[error("unquoted `^`, or `#` inside a word")]
+    ExtendedGlob,
+    /// An unquoted `=` at the start of a word: zsh reads `=cmd` as the path
+    /// of `cmd`.
+    #[error("word starting with an unquoted `=`")]
+    LeadingEquals,
     /// An unquoted `$` in any form.
     #[error("unquoted `$`")]
     UnquotedDollar,
@@ -570,6 +578,11 @@ impl Lexer<'_> {
             b'{' | b'}' => Err(fail(UnsupportedKind::Brace, at)),
             b'*' | b'?' | b'[' => Err(fail(UnsupportedKind::Glob, at)),
             b'#' if so_far.is_none() => Err(fail(UnsupportedKind::Comment, at)),
+            // Not literals, although bash reads them as such: the command may
+            // run in the user's zsh, where `=cmd` is the path of `cmd` and,
+            // under EXTENDED_GLOB, a word with `^` or `#` is a glob.
+            b'=' if so_far.is_none() => Err(fail(UnsupportedKind::LeadingEquals, at)),
+            b'^' | b'#' => Err(fail(UnsupportedKind::ExtendedGlob, at)),
             b'~' if so_far.is_none() => {
                 let next = self.peek_at(1);
                 if is_token_end(next) || next == Some(b'/') {

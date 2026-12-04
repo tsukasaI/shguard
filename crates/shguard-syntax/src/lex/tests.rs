@@ -214,7 +214,20 @@ fn accepted_inputs() {
             vec![bare("echo"), word(vec![quo("日本語")])],
         ),
         ("echo 日本", vec![bare("echo"), bare("日本")]),
-        ("echo a#b", vec![bare("echo"), bare("a#b")]),
+        (
+            "echo a'#'b",
+            vec![bare("echo"), word(vec![unq("a"), quo("#"), unq("b")])],
+        ),
+        ("echo '^'", vec![bare("echo"), word(vec![quo("^")])]),
+        ("echo '=x'", vec![bare("echo"), word(vec![quo("=x")])]),
+        (
+            "echo \\=x",
+            vec![bare("echo"), word(vec![quo("="), unq("x")])],
+        ),
+        (
+            "echo ''=x",
+            vec![bare("echo"), word(vec![quo(""), unq("=x")])],
+        ),
         ("echo a]", vec![bare("echo"), bare("a]")]),
         ("echo !", vec![bare("echo"), bare("!")]),
         ("echo a=b", vec![bare("echo"), bare("a=b")]),
@@ -266,6 +279,15 @@ fn unsupported_inputs() {
         (b"echo ?", K::Glob, 5),
         (b"echo [a]", K::Glob, 5),
         (b"echo #b", K::Comment, 5),
+        (b"echo a#b", K::ExtendedGlob, 6),
+        (b"echo a#", K::ExtendedGlob, 6),
+        (b"echo 'a'#", K::ExtendedGlob, 8),
+        (b"echo ^x", K::ExtendedGlob, 5),
+        (b"echo a^b", K::ExtendedGlob, 6),
+        (b"git show HEAD^", K::ExtendedGlob, 13),
+        (b"echo =ls", K::LeadingEquals, 5),
+        (b"cp x =cargo", K::LeadingEquals, 5),
+        (b"=", K::LeadingEquals, 0),
         (b"echo $X", K::UnquotedDollar, 5),
         (b"echo ${X}", K::UnquotedDollar, 5),
         (b"echo $(x)", K::UnquotedDollar, 5),
@@ -386,7 +408,7 @@ enum Gen {
 
 fn seg() -> impl Strategy<Value = Seg> {
     prop_oneof![
-        "[a-zA-Z0-9_./=+,@%^:!-]{1,6}".prop_map(Seg::Unq),
+        "[a-zA-Z0-9_./+,@%:!-][a-zA-Z0-9_./=+,@%:!-]{0,5}".prop_map(Seg::Unq),
         "[ -&(-~]{0,8}".prop_map(Seg::Sq),
         prop::collection::vec(
             prop_oneof![

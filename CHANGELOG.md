@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- An unquoted word that starts with `=` (`cp x =cargo`), an unquoted `^`
+  anywhere in a word (`git show HEAD^`) and an unquoted `#` after the first
+  byte of a word (`echo a#b`) are outside the parsed subset, so the command
+  is Ask (`parse_refusal:leading_equals`, `parse_refusal:extended_glob`).
+  bash reads all three as literals, but zsh expands `=cmd` to the path of
+  `cmd` and, with `EXTENDED_GLOB`, reads a word with `^` or `#` as a glob,
+  so the word the rules saw was not the word the tool received
+  (`rm -rf .gitt#` removed `.git`). Quote the word to keep the earlier
+  decision (`git show 'HEAD^'`).
+
 ## 0.15.0 - 2026-12-04
 
 ### Added
