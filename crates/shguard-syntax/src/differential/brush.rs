@@ -1,4 +1,4 @@
-//! Oracle 1: `brush-parser` 0.4.0.
+//! Oracle 1: `brush-parser` 0.5.0.
 //!
 //! The options are the defaults (bash mode: not POSIX, not `sh`; tilde
 //! expansion at the start of a word and not after a colon) with extended
@@ -217,7 +217,7 @@ fn pipeline(pipeline: &Pipeline) -> Result<Vec<SimpleS>, String> {
         .iter()
         .map(|command| match command {
             Command::Simple(s) => simple(s),
-            Command::Compound(..) | Command::Function(_) | Command::ExtendedTest(..) => {
+            Command::Compound(..) | Command::Function(_) => {
                 Err(format!("unmappable command {command:?}"))
             }
         })
