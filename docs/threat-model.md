@@ -134,6 +134,14 @@ recorded, not hidden.
   Allow under #1090). Writes to relative credential-shaped directories
   (`./.ssh`, `./.aws`) by `mkdir` and `rm` are Allow; the home copies are
   protected (#1092).
+- **Project hooks and config.** `cp`, `mkdir`, `rm` and `uniq` are Block on
+  the project's own hook and config paths (`.git`, `.claude`, `.cargo`,
+  `.husky`, `.githooks`, `.mcp.json`, `.envrc`, the lefthook files). `cp`,
+  `mkdir` and `uniq` are also Ask on the same names below another directory
+  (`sub/.git/config`, so also `cp -R p/.git .`, which creates `.git` without
+  naming it, and is Ask rather than Block). `cp -R` with a `.` operand is
+  Ask, since it can bring them in unnamed. Still Allow: `cp -R p sub` into
+  another directory, and `rm` of a nested copy.
 - **git push remotes.** Pushes to `https:`, `http:`, `ssh:`, `git:`,
   `git+ssh:`, `ssh+git:`, `file:`, `ftp:` and `ftps:` URLs (the same schemes
   fetch asks, #1317) and to absolute or `~` paths, quoted or not (git expands
