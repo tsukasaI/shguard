@@ -307,6 +307,46 @@ fn writes_to_project_local_hook_and_config_paths_are_blocked() {
 }
 
 #[test]
+fn nested_hook_and_config_paths_and_recursive_copies_into_cwd_are_asked() {
+    assert_all(
+        &[
+            "cp -R p/.git .",
+            "cp -R p/ .",
+            "cp -R p/ ./",
+            "cp -RP p/ .",
+            "cp p/lefthook.yml .",
+            "cp -R p/.claude .",
+            "cp x sub/.cargo/config.toml",
+            "cp x sub/.git/hooks/pre-commit",
+            "cp x sub/.Husky/pre-commit",
+            "mkdir -p p/.git",
+            "mkdir -p sub/.claude",
+            "uniq - p/.git/config",
+            "uniq a sub/lefthook.yaml",
+        ],
+        Decision::Ask,
+    );
+    assert_all(
+        &["cp a ./.git/config", "mkdir .git/hooks", "cp -R p/ .git"],
+        Decision::Block,
+    );
+    assert_all(
+        &[
+            "cp -R src dst",
+            "cp -R src/ dst",
+            "cp a .gitignore",
+            "cp a .github/x",
+            "cp a sub/.github/x",
+            "cp a sub/.gitignore",
+            "cp p/x .",
+            "mkdir -p sub/.github",
+            "rm -rf sub/.git",
+        ],
+        Decision::Allow,
+    );
+}
+
+#[test]
 fn reading_credential_directories_is_asked() {
     assert_all(
         &[

@@ -13,6 +13,13 @@
   so the word the rules saw was not the word the tool received
   (`rm -rf .gitt#` removed `.git`). Quote the word to keep the earlier
   decision (`git show 'HEAD^'`).
+- `cp`, `mkdir` and `uniq` are Ask on a path that names a project's hooks
+  or config (`.git`, `.claude`, `.cargo`, `.husky`, `.githooks`,
+  `.mcp.json`, `.envrc`, the lefthook files) below another directory
+  (`cp x sub/.git/hooks/pre-commit`, `cp -R p/.git .`), and `cp -R` into
+  `.` is Ask (`cp -R p/ .`). They were Allow, and copied such files into
+  the working directory without naming the destination. The same paths at
+  the top of the working directory stay Block.
 
 ## 0.15.0 - 2026-12-04
 

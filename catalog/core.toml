@@ -1043,8 +1043,8 @@ targets = [
 # `.gitignore` do not, and `/dev` does not cover `/devops`. The kernel
 # normalizes relative paths before it compares them (`././.git` and `.//.git`
 # are `.git`) and folds ASCII case (`.GIT` is `.git`, as on a case-insensitive
-# macOS volume). A path that reaches `.git` below another directory is not
-# matched.
+# macOS volume). A path that reaches `.git` below another directory is the
+# nested Ask below, not a Block.
 [[rule]]
 id = "cp-block-sensitive-target"
 key = ["cp"]
@@ -1243,6 +1243,79 @@ targets = [
   { pat = "/", kind = "prefix" },
   { pat = "~", kind = "prefix" },
   { pat = "^", kind = "prefix" },
+]
+
+# Not a Block: a project may vendor another repository's hooks or config
+# below a subdirectory. The source operand counts too, because
+# `cp p/lefthook.yml .` and `cp -R p/.git .` write the name into the working
+# directory.
+[[rule]]
+id = "cp-ask-nested-sensitive-target"
+key = ["cp"]
+outcome = "ask"
+reason = "the path names a project's hooks or config below another directory; copying it in or out can make it run code later"
+targets = [
+  { pat = ".claude", kind = "component" },
+  { pat = ".git", kind = "component" },
+  { pat = ".cargo", kind = "component" },
+  { pat = ".husky", kind = "component" },
+  { pat = ".githooks", kind = "component" },
+  { pat = ".mcp.json", kind = "component" },
+  { pat = ".envrc", kind = "component" },
+  { pat = "lefthook.yml", kind = "component" },
+  { pat = "lefthook.yaml", kind = "component" },
+  { pat = ".lefthook.yml", kind = "component" },
+  { pat = ".lefthook.yaml", kind = "component" },
+]
+
+[[rule]]
+id = "mkdir-ask-nested-sensitive-target"
+key = ["mkdir"]
+outcome = "ask"
+reason = "the path names a project's hooks or config below another directory, which can run code later"
+targets = [
+  { pat = ".claude", kind = "component" },
+  { pat = ".git", kind = "component" },
+  { pat = ".cargo", kind = "component" },
+  { pat = ".husky", kind = "component" },
+  { pat = ".githooks", kind = "component" },
+  { pat = ".mcp.json", kind = "component" },
+  { pat = ".envrc", kind = "component" },
+  { pat = "lefthook.yml", kind = "component" },
+  { pat = "lefthook.yaml", kind = "component" },
+  { pat = ".lefthook.yml", kind = "component" },
+  { pat = ".lefthook.yaml", kind = "component" },
+]
+
+[[rule]]
+id = "uniq-ask-nested-sensitive-target"
+key = ["uniq"]
+outcome = "ask"
+reason = "the path names a project's hooks or config below another directory, which can run code later"
+targets = [
+  { pat = ".claude", kind = "component" },
+  { pat = ".git", kind = "component" },
+  { pat = ".cargo", kind = "component" },
+  { pat = ".husky", kind = "component" },
+  { pat = ".githooks", kind = "component" },
+  { pat = ".mcp.json", kind = "component" },
+  { pat = ".envrc", kind = "component" },
+  { pat = "lefthook.yml", kind = "component" },
+  { pat = "lefthook.yaml", kind = "component" },
+  { pat = ".lefthook.yml", kind = "component" },
+  { pat = ".lefthook.yaml", kind = "component" },
+]
+
+# `cp -R dir/ .` copies the contents of `dir`, `.git` and `lefthook.yml`
+# included, into the working directory without naming them.
+[[rule]]
+id = "cp-ask-recursive-into-cwd"
+key = ["cp"]
+outcome = "ask"
+reason = "a recursive copy into the working directory can bring in hooks or config the command does not name"
+opts = [["-R"]]
+targets = [
+  { pat = ".", kind = "exact" },
 ]
 
 # The targets are segments anywhere in the path (#1113), so `~/.ssh/id_rsa`,
