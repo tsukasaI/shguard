@@ -94,7 +94,10 @@ The parser accepts a subset of bash: simple commands, pipelines, `&&`, `||`,
 `;`, newlines, quoting, `"${NAME}"`, a leading `~`, and four redirects:
 `2>&1`, `>&2`, `>/dev/null` and `2>/dev/null`. Anything else (`$(...)`,
 unquoted `$X`, globs, other redirects such as `> file` or `<`, subshells,
-braces, assignments, `&`) is Ask, whatever the command.
+braces, assignments, `&`) is Ask, whatever the command. So are three forms
+bash reads as plain text and zsh may expand: an unquoted word that starts
+with `=`, an unquoted `^`, and an unquoted `#` inside a word. Quoted, they
+are plain text (`git show 'HEAD^'`).
 
 The embedded catalog (`catalog/*.toml`) covers read-mostly shell tools, `fd`
 (without `-x`, `-X` and `-l`), `eza`, `tree`, read commands of `git`, its
