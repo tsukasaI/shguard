@@ -1248,7 +1248,8 @@ targets = [
 # Not a Block: a project may vendor another repository's hooks or config
 # below a subdirectory. The source operand counts too, because
 # `cp p/lefthook.yml .` and `cp -R p/.git .` write the name into the working
-# directory.
+# directory. Keep the names equal to the relative targets of the matching
+# `*-block-sensitive-target` rule; a test in `catalog_core.rs` checks it.
 [[rule]]
 id = "cp-ask-nested-sensitive-target"
 key = ["cp"]
@@ -1306,13 +1307,14 @@ targets = [
   { pat = ".lefthook.yaml", kind = "component" },
 ]
 
-# `cp -R dir/ .` copies the contents of `dir`, `.git` and `lefthook.yml`
-# included, into the working directory without naming them.
+# Not limited to sources that copy contents (`dir/` on BSD, `dir/.` on both):
+# the kernel drops a trailing `/` and has no source-only target, so every `-R`
+# copy with a `.` operand is asked, `cp -R src .` and `cp -R . backup` too.
 [[rule]]
 id = "cp-ask-recursive-into-cwd"
 key = ["cp"]
 outcome = "ask"
-reason = "a recursive copy into the working directory can bring in hooks or config the command does not name"
+reason = "a recursive copy to or from the working directory can carry hooks or config the command does not name"
 opts = [["-R"]]
 targets = [
   { pat = ".", kind = "exact" },

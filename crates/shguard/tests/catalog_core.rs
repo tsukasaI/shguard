@@ -7,6 +7,7 @@
 mod common;
 
 use common::{assert_all, assert_not_allow, decide, embedded};
+use shguard::catalog::EMBEDDED;
 use shguard_kernel::decision::Decision;
 
 #[test]
@@ -313,7 +314,14 @@ fn nested_hook_and_config_paths_and_recursive_copies_into_cwd_are_asked() {
             "cp -R p/.git .",
             "cp -R p/ .",
             "cp -R p/ ./",
+            "cp -R p/ ./.",
+            "cp -R p/ .//",
+            "cp -R p/. .",
+            "cp -R -- p/ .",
+            "cp -fR p/ .",
             "cp -RP p/ .",
+            "cp -R src .",
+            "cp -R . backup",
             "cp p/lefthook.yml .",
             "cp -R p/.claude .",
             "cp x sub/.cargo/config.toml",
@@ -344,6 +352,87 @@ fn nested_hook_and_config_paths_and_recursive_copies_into_cwd_are_asked() {
         ],
         Decision::Allow,
     );
+    for name in NESTED_SENSITIVE {
+        assert_all(
+            &[
+                &format!("cp x sub/{name}"),
+                &format!("mkdir -p sub/{name}"),
+                &format!("uniq a sub/{name}"),
+            ],
+            Decision::Ask,
+        );
+    }
+}
+
+const NESTED_SENSITIVE: [&str; 11] = [
+    ".claude",
+    ".git",
+    ".cargo",
+    ".husky",
+    ".githooks",
+    ".mcp.json",
+    ".envrc",
+    "lefthook.yml",
+    "lefthook.yaml",
+    ".lefthook.yml",
+    ".lefthook.yaml",
+];
+
+fn rule_pats(doc: &toml::Table, id: &str, keep: fn(&str, &str) -> bool) -> Vec<String> {
+    let rules = doc.get("rule").and_then(toml::Value::as_array);
+    let Some(rule) = rules
+        .into_iter()
+        .flatten()
+        .find(|r| r.get("id").and_then(toml::Value::as_str) == Some(id))
+    else {
+        panic!("no rule `{id}` in core.toml");
+    };
+    let mut pats = Vec::new();
+    for t in rule
+        .get("targets")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let pat = t
+            .get("pat")
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default();
+        let kind = t
+            .get("kind")
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default();
+        if keep(pat, kind) {
+            pats.push(pat.to_owned());
+        }
+    }
+    pats.sort();
+    pats
+}
+
+#[test]
+fn nested_asks_list_the_relative_block_targets() {
+    let Some(core) = EMBEDDED.iter().find(|s| s.name == "embedded:core.toml") else {
+        panic!("no embedded core.toml");
+    };
+    let doc: toml::Table = match core.text.parse() {
+        Ok(t) => t,
+        Err(e) => panic!("core.toml does not parse: {e}"),
+    };
+    let mut want: Vec<String> = NESTED_SENSITIVE.iter().map(|s| (*s).to_owned()).collect();
+    want.sort();
+    for head in ["cp", "mkdir", "uniq"] {
+        let block = rule_pats(&doc, &format!("{head}-block-sensitive-target"), |p, k| {
+            !p.starts_with(['/', '~']) && (k == "under" || k == "exact")
+        });
+        let ask = rule_pats(
+            &doc,
+            &format!("{head}-ask-nested-sensitive-target"),
+            |_, k| k == "component",
+        );
+        assert_eq!(block, want, "{head}: the relative Block targets");
+        assert_eq!(ask, want, "{head}: the nested Ask targets");
+    }
 }
 
 #[test]
