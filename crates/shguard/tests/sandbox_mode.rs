@@ -119,6 +119,18 @@ const SAME: &[(&str, &str)] = &[
     ("socat - TCP:x:1", "ask"),
     ("tmux send-keys -t x ls Enter", "ask"),
     ("screen -ls", "ask"),
+    ("sudo ls", "ask"),
+    ("doas ls", "ask"),
+    ("SUDO ls", "ask"),
+    ("/usr/bin/sudo ls", "ask"),
+    ("nice sudo ls", "ask"),
+    ("launchctl list", "ask"),
+    ("launchctl submit -l x -- /bin/sh -c id", "ask"),
+    ("Launchctl list", "ask"),
+    ("/bin/launchctl list", "ask"),
+    ("xargs doas ls", "ask"),
+    ("timeout 1 launchctl list", "ask"),
+    ("sudoedit x", "ask"),
     ("rm -rf -- ~", "deny"),
     ("echo $(id)", "ask"),
     ("ls", "allow"),
@@ -244,7 +256,19 @@ fn strict_heads_in_effect_are_the_config_the_never_relaxed_and_the_block_heads()
         .iter()
         .map(|h| String::from_utf8_lossy(h).into_owned())
         .collect();
-    for h in ["gh", "go", "bash", "find", "pushd", "rm", "cp", "git"] {
+    for h in [
+        "gh",
+        "go",
+        "bash",
+        "find",
+        "pushd",
+        "rm",
+        "cp",
+        "git",
+        "sudo",
+        "doas",
+        "launchctl",
+    ] {
         assert!(heads.iter().any(|x| x == h), "{h} in {heads:?}");
     }
     assert!(!heads.iter().any(|x| x == "GH"), "heads are lowercased");

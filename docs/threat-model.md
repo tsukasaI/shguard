@@ -49,8 +49,9 @@ list as default-Ask become Allow, among them `sed -i d /etc/passwd` and
 `curl x | python3`: they rely on the sandbox, not on the catalog. The ignored
 test `ask_to_allow_flips` in `crates/shguard/tests/acceptance.rs` prints
 them. Heads that reach a host, a daemon or an existing session
-outside the sandbox (`ssh`, `docker`, `kubectl`, `socat`, `tmux`, `screen`)
-are never relaxed.
+outside the sandbox (`ssh`, `docker`, `kubectl`, `socat`, `tmux`, `screen`,
+`launchctl`), and heads that run their operand as another user (`su`,
+`sudo`, `doas`), are never relaxed.
 
 ## Out of scope
 

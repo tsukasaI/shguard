@@ -23,6 +23,11 @@
 - `cp -R` with `.` as any operand is Ask: `cp -R p/ .` copies the contents
   of `p`, hooks included. `cp -R src .` and `cp -R . backup` are Ask too,
   since the rule cannot tell a source from the destination.
+- `sudo`, `doas` and `launchctl` are never-relaxed heads, so the
+  `[sandbox]` mode no longer turns `doas ls` or `launchctl list` into Allow
+  (`sudo` was already strict through the `su` prefix). `launchctl` is also
+  a code-running head: a user row for it needs `runs_code`, as for
+  `crontab`.
 
 ## 0.15.0 - 2026-12-04
 
