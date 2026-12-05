@@ -156,14 +156,24 @@ singletons, newtypes and enums instead of flag structs.
   adversarial search for a spelling the row Allows that the real tool reads as
   a different or code-running option. A row counts as changed when any field or
   `[[row.opt]]` entry is added, changed or removed (a new row included;
-  removing a field falls back to a loader default and can widen Allow);
-  deleting a whole row or editing only `[[rule]]`/`[[hint]]` needs none.
+  removing a field falls back to a loader default and can widen Allow).
   A PR that changes how the loader or kernel reads a row's fields (`order`,
   `dashdash`, `rest`, option matching) or which heads it accepts (the head
   lists in `catalog/load.rs`), under `crates/shguard/src/catalog` or
   `crates/shguard-kernel/src`, needs the audit too, because it can widen Allow
   as much as a row edit; the audit covers each row whose fields the change
   reads differently (at least one row per changed behavior).
+  A `[[rule]]` edit needs it as well: removing or narrowing a target or an
+  `opts` entry widens Allow, and a new rule's audit lists the spellings it
+  should catch. The audit covers the spellings the edited rule matches, or
+  stops matching.
+  CI (`verify.yaml`, "P2 audit section is filled") fails any PR that touches
+  `catalog/`, `crates/shguard/src/catalog` or `crates/shguard-kernel/src`
+  while the section is empty or starts with `N/A`. Where nothing can widen
+  Allow (editing only a `[[hint]]`, a proof-only kernel change), one sentence
+  saying why is the audit. Deleting the last row of a head is not such a
+  case: the `[sandbox]` mode then relaxes that head unless it is strict, and
+  the audit says which.
   Record it in a "P2 audit" section of the PR body (copy it from
   `.github/pull_request_template.md`; `gh pr create --body-file` does not apply
   the template): each spelling tried
