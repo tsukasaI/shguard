@@ -107,6 +107,8 @@ const SAME: &[(&str, &str)] = &[
     ("git show 'HEAD^'", "allow"),
     ("pnpm run a#b", "ask"),
     ("pnpm run a^b", "ask"),
+    ("cp p/* .", "ask"),
+    ("cp p/{a,b} .", "ask"),
     ("noglob cd /x && git status", "ask"),
     ("mksh -c 'rm -rf /'", "ask"),
     ("podman ps", "ask"),
