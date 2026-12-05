@@ -351,6 +351,8 @@ fn denylisted_head() {
         "strace",
         "tmux",
         "crontab",
+        "launchctl",
+        "Launchctl",
         "xargs",
         "env",
         "nohup",

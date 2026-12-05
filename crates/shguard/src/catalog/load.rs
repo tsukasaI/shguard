@@ -151,8 +151,9 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
 ///   `env`, which runs its operand or a `-S` string.
 /// - `sudo` and `doas` run their operand as another user, and `launchctl`
 ///   hands a job to launchd, which runs it outside the sandbox. `sudo` is
-///   listed although the `su` prefix already covers it, so removing `su`
-///   cannot relax it.
+///   listed although a command name starting with `su` is already strict:
+///   the prefix test reads only the command name, so `nice sudo ls` needs
+///   the entry.
 pub(crate) const NEVER_RELAXED_HEADS: &[&[u8]] = &[
     b"eval",
     b"source",
