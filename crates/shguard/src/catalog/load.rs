@@ -60,6 +60,7 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
     b"socat",
     b"tmux",
     b"crontab",
+    b"launchctl",
     b"sed",
     b"gsed",
     b"awk",
@@ -148,11 +149,51 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
 ///   a host, a daemon or an existing session outside the sandbox.
 /// - More shells (`mksh`, `ash`, `yash`, `nu`, `elvish`, `xonsh`, `pwsh`) and
 ///   `env`, which runs its operand or a `-S` string.
+/// - `sudo` and `doas` run their operand as another user, and `launchctl`
+///   hands a job to launchd, which runs it outside the sandbox. `sudo` is
+///   listed although a command name starting with `su` is already strict:
+///   the prefix test reads only the command name, so `nice sudo ls` needs
+///   the entry.
 pub(crate) const NEVER_RELAXED_HEADS: &[&[u8]] = &[
-    b"eval", b"source", b".", b"exec", b"command", b"builtin", b"bash", b"sh", b"zsh", b"dash",
-    b"ksh", b"fish", b"csh", b"tcsh", b"su", b"find", b"gfind", b"cd", b"pushd", b"popd", b"chdir",
-    b"ssh", b"docker", b"podman", b"kubectl", b"socat", b"tmux", b"screen", b"mksh", b"ash",
-    b"yash", b"nu", b"elvish", b"xonsh", b"pwsh", b"env",
+    b"eval",
+    b"source",
+    b".",
+    b"exec",
+    b"command",
+    b"builtin",
+    b"bash",
+    b"sh",
+    b"zsh",
+    b"dash",
+    b"ksh",
+    b"fish",
+    b"csh",
+    b"tcsh",
+    b"su",
+    b"find",
+    b"gfind",
+    b"cd",
+    b"pushd",
+    b"popd",
+    b"chdir",
+    b"ssh",
+    b"docker",
+    b"podman",
+    b"kubectl",
+    b"socat",
+    b"tmux",
+    b"screen",
+    b"mksh",
+    b"ash",
+    b"yash",
+    b"nu",
+    b"elvish",
+    b"xonsh",
+    b"pwsh",
+    b"env",
+    b"sudo",
+    b"doas",
+    b"launchctl",
 ];
 
 const VERSIONED_INTERPRETERS: &[&[u8]] = &[
