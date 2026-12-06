@@ -32,15 +32,16 @@ at tag `legacy-v0.9.5`).
 
 ## Before writing or reviewing any code
 
-Consult the `coding-guidelines/` git submodule first:
+Source: https://github.com/tsukasaI/coding-guidelines (installed under
+~/.claude by the owner's dotfiles). The guides linked in
+~/.claude/rules/coding-guidelines/ load when a file matching their `paths:`
+is read. Before reviewing a diff without reading the files, or editing
+`[workspace.lints]` in `Cargo.toml` or `.github/workflows/`, read
+`principles.md`, `comments.md`, `languages/rust.md` and `patterns/tooling.md`
+under ~/.claude/coding-guidelines/ by path.
 
-- `principles.md`: parse-don't-validate, invalid states unrepresentable,
-  dependencies point inward, one composition root.
-- `languages/rust.md`: Rust style and tooling.
-- `patterns/tooling.md`: lint/format/pre-commit mechanism.
-
-Precedence when guides conflict: language guide > principles. The proof-shape
-ADR (confirmed Creusot 0.14 spellings) is `spikes/README.md`.
+Precedence when guides conflict: language guide > comments.md > principles.
+The proof-shape ADR (confirmed Creusot 0.14 spellings) is `spikes/README.md`.
 
 ## Layout
 
@@ -60,9 +61,12 @@ ADR (confirmed Creusot 0.14 spellings) is `spikes/README.md`.
   old-engine fields are not expectations.
 - `spikes/`: separate workspace (Creusot experiments); not built by the root.
 
-Recorded exceptions to `rust.md`: the workspace split (the kernel needs zero
-deps besides `creusot-std` to be verifiable), and the nightly Creusot
-toolchain, confined to its own CI job; production stays on stable.
+Recorded exceptions to `~/.claude/coding-guidelines/languages/rust.md`: the
+workspace split (the kernel needs zero deps besides `creusot-std` to be
+verifiable); the nightly Creusot toolchain, confined to its own CI job
+(production stays on stable); and `missing_docs` (#1007) and
+`clippy::missing_errors_doc` stay on at `warn` although `rust.md` turns
+them off.
 
 ## Rust style
 
