@@ -32,15 +32,13 @@ at tag `legacy-v0.9.5`).
 
 ## Before writing or reviewing any code
 
-Consult the `coding-guidelines/` git submodule first:
+Source: https://github.com/tsukasaI/coding-guidelines (installed under
+~/.claude by the owner's dotfiles). The guides linked in
+~/.claude/rules/coding-guidelines/ load when a file matching their `paths:`
+is read.
 
-- `principles.md`: parse-don't-validate, invalid states unrepresentable,
-  dependencies point inward, one composition root.
-- `languages/rust.md`: Rust style and tooling.
-- `patterns/tooling.md`: lint/format/pre-commit mechanism.
-
-Precedence when guides conflict: language guide > principles. The proof-shape
-ADR (confirmed Creusot 0.14 spellings) is `spikes/README.md`.
+Precedence when guides conflict: language guide > comments.md > principles.
+The proof-shape ADR (confirmed Creusot 0.14 spellings) is `spikes/README.md`.
 
 ## Layout
 
