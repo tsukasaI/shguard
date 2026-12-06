@@ -64,9 +64,9 @@ The proof-shape ADR (confirmed Creusot 0.14 spellings) is `spikes/README.md`.
 Recorded exceptions to `~/.claude/coding-guidelines/languages/rust.md`: the
 workspace split (the kernel needs zero deps besides `creusot-std` to be
 verifiable); the nightly Creusot toolchain, confined to its own CI job
-(production stays on stable); and `missing_docs` and
-`clippy::missing_errors_doc` stay on (`warn`, #1007) although `rust.md`
-turns them off.
+(production stays on stable); and `missing_docs` (#1007) and
+`clippy::missing_errors_doc` stay on at `warn` although `rust.md` turns
+them off.
 
 ## Rust style
 
