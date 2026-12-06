@@ -86,6 +86,14 @@ fn accepted_inputs() {
     let cases: Vec<(&str, Vec<Token>)> = vec![
         ("", vec![]),
         ("  \t ", vec![]),
+        (
+            "echo 日 | cat",
+            vec![bare("echo"), bare("日"), PIPE, bare("cat")],
+        ),
+        (
+            "echo '日'|cat",
+            vec![bare("echo"), word(vec![quo("日")]), PIPE, bare("cat")],
+        ),
         ("ls -la", vec![bare("ls"), bare("-la")]),
         (
             "git log --oneline | head -5",
@@ -330,6 +338,9 @@ fn unsupported_inputs() {
         ("echo xê=~".as_bytes(), K::TildeAssignment, 9),
         ("echo 日\\ 本".as_bytes(), K::BackslashAfterNonAscii, 8),
         ("echo \"é\\$X\"".as_bytes(), K::BackslashAfterNonAscii, 8),
+        ("echo 日|cat".as_bytes(), K::PipeAfterNonAscii, 8),
+        ("echo 日|&cat".as_bytes(), K::PipeAfterNonAscii, 8),
+        ("echo é||cat".as_bytes(), K::PipeAfterNonAscii, 7),
         (b"make CFLAGS+=~/x", K::TildeAssignment, 13),
         (b"a+=b:~/c", K::TildeAssignment, 5),
         (b"a 12>&1", K::MultiDigitFd, 2),

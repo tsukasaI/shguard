@@ -152,6 +152,16 @@ fn unsupported_syntax_is_an_ask() {
 }
 
 #[test]
+fn pipe_right_after_a_non_ascii_byte_is_an_ask() {
+    assert_ask_pair(&bash("fd X日|rg -x sh -c 'touch pwned'"));
+    let out = run(
+        &bash("fd X日 | rg -x sh -c 'touch pwned'"),
+        &Config::File(ROWS),
+    );
+    assert_eq!(decision(&out).as_deref(), Some("allow"));
+}
+
+#[test]
 fn covered_command_is_allowed() {
     let out = run(&bash("mytool -la"), &Config::File(ROWS));
     assert_eq!(decision(&out).as_deref(), Some("allow"));

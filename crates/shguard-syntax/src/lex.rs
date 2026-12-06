@@ -172,6 +172,9 @@ pub enum UnsupportedKind {
     /// A backslash right after a byte >= 0x80.
     #[error("backslash after a non-ASCII byte")]
     BackslashAfterNonAscii,
+    /// A `|` right after a byte >= 0x80.
+    #[error("`|` after a non-ASCII byte")]
+    PipeAfterNonAscii,
     /// A `$` inside double quotes that starts no variable and is not followed
     /// by the closing quote.
     #[error("bare `$` in double quotes")]
@@ -474,6 +477,8 @@ impl Lexer<'_> {
 
     fn pipe(&mut self) -> Result<Token, Unsupported> {
         let start = self.pos;
+        // Only the adjacent byte counts, so `日 | cat` stays accepted (#1361).
+        self.reject_after_non_ascii(UnsupportedKind::PipeAfterNonAscii)?;
         match self.peek_at(1) {
             Some(b'|') => {
                 self.pos += 2;
@@ -568,7 +573,7 @@ impl Lexer<'_> {
             b'\'' => self.single_quoted(),
             b'"' => self.double_quoted(),
             b'\\' => {
-                self.reject_backslash_after_non_ascii()?;
+                self.reject_after_non_ascii(UnsupportedKind::BackslashAfterNonAscii)?;
                 let escaped = self.escaped_byte()?;
                 self.pos += 2;
                 Ok(Parts::lit(vec![escaped], Quoting::Quoted))
@@ -602,16 +607,17 @@ impl Lexer<'_> {
         }
     }
 
-    /// In SJIS, GBK, GB18030 and Big5 locales `\` (0x5C) can be the trail byte
-    /// of a multibyte character, and bash then does not treat it as an escape
-    /// (`echo \x83\;printf BOOM` runs `printf`). The test is "previous byte
-    /// is at least 0x80", not "previous byte is a lead byte", because that
-    /// depends on the encoding: `日\` is a `\` after a complete character in
-    /// SJIS terms, but `A5 5C` is a single GBK character.
-    fn reject_backslash_after_non_ascii(&self) -> Result<(), Unsupported> {
+    /// In SJIS, GBK, GB18030 and Big5 locales `\` (0x5C) and `|` (0x7C) can
+    /// be the trail byte of a multibyte character, and bash then does not
+    /// treat it as an escape or a pipe (`echo \x83\;printf BOOM` runs
+    /// `printf`). The test is "previous byte is at least 0x80", not "previous
+    /// byte is a lead byte", because that depends on the encoding: `日\` is a
+    /// `\` after a complete character in SJIS terms, but `A5 5C` is a single
+    /// GBK character.
+    fn reject_after_non_ascii(&self, kind: UnsupportedKind) -> Result<(), Unsupported> {
         let before = self.pos.checked_sub(1).and_then(|i| self.input.get(i));
         if before.is_some_and(|b| *b >= 0x80) {
-            Err(fail(UnsupportedKind::BackslashAfterNonAscii, self.pos))
+            Err(fail(kind, self.pos))
         } else {
             Ok(())
         }
@@ -661,7 +667,7 @@ impl Lexer<'_> {
                 }
                 Some(b'`') => return Err(fail(UnsupportedKind::Backquote, at)),
                 Some(b'\\') => {
-                    self.reject_backslash_after_non_ascii()?;
+                    self.reject_after_non_ascii(UnsupportedKind::BackslashAfterNonAscii)?;
                     let escaped = self.escaped_byte()?;
                     // Only these four are escapable; bash keeps the
                     // backslash before anything else.
