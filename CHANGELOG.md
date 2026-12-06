@@ -13,6 +13,12 @@
   so the word the rules saw was not the word the tool received
   (`rm -rf .gitt#` removed `.git`). Quote the word to keep the earlier
   decision (`git show 'HEAD^'`).
+- An unquoted `|` right after a non-ASCII byte (`fd X日|rg ...`) is outside
+  the parsed subset, so the command is Ask
+  (`parse_refusal:pipe_after_non_ascii`). In SJIS, GBK and Big5 locales bash
+  can read that `|` as part of a multibyte character, so the pipeline
+  shguard saw was not the command bash ran. Put a blank before the `|` to
+  keep the earlier decision.
 - `cp`, `mkdir` and `uniq` are Ask on a path that names a project's hooks
   or config (`.git`, `.claude`, `.cargo`, `.husky`, `.githooks`,
   `.mcp.json`, `.envrc`, the lefthook files) below another directory:

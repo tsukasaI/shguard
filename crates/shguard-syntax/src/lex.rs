@@ -172,6 +172,9 @@ pub enum UnsupportedKind {
     /// A backslash right after a byte >= 0x80.
     #[error("backslash after a non-ASCII byte")]
     BackslashAfterNonAscii,
+    /// A `|` right after a byte >= 0x80.
+    #[error("`|` after a non-ASCII byte")]
+    PipeAfterNonAscii,
     /// A `$` inside double quotes that starts no variable and is not followed
     /// by the closing quote.
     #[error("bare `$` in double quotes")]
@@ -474,6 +477,12 @@ impl Lexer<'_> {
 
     fn pipe(&mut self) -> Result<Token, Unsupported> {
         let start = self.pos;
+        // Same reasoning as `reject_backslash_after_non_ascii`: 0x7C can be a
+        // trail byte (#1361). Only the adjacent byte counts; `日 | cat` is fine.
+        let before = start.checked_sub(1).and_then(|i| self.input.get(i));
+        if before.is_some_and(|b| *b >= 0x80) {
+            return Err(fail(UnsupportedKind::PipeAfterNonAscii, start));
+        }
         match self.peek_at(1) {
             Some(b'|') => {
                 self.pos += 2;
