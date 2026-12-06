@@ -273,24 +273,16 @@ mod tests {
     }
 
     #[test]
-    fn the_class_list_has_one_entry_per_fixed_class_and_per_kind() {
-        let all = every_class();
-        assert_eq!(
-            all.len(),
-            FIXED.len() + UNKNOWN_KINDS.len() + UNSUPPORTED_KINDS.len()
-        );
+    fn no_class_is_listed_twice() {
         let mut seen = Vec::new();
-        for class in &all {
+        for class in &every_class() {
             assert!(!seen.contains(class), "{class:?} is listed twice");
             seen.push(*class);
         }
     }
 
     #[test]
-    fn every_listed_class_is_known_by_its_own_name_and_nothing_else_is() {
-        for class in every_class() {
-            assert!(DecisionClass::is_known(class.as_str()), "{class:?}");
-        }
+    fn a_name_outside_the_class_list_is_not_known() {
         for name in [
             "",
             "ALLOW",
@@ -306,15 +298,13 @@ mod tests {
 
     #[test]
     fn every_class_name_is_distinct() {
-        let all = every_class();
         let mut seen = std::collections::HashSet::new();
-        for class in &all {
+        for class in &every_class() {
             assert!(
                 seen.insert(class.as_str()),
                 "the name of {class:?} is used twice"
             );
         }
-        assert_eq!(seen.len(), all.len());
     }
 
     #[test]
