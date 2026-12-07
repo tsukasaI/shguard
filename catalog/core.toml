@@ -1502,6 +1502,30 @@ targets = [
   { pat = ".", kind = "exact" },
 ]
 
+# `.config` holds `.config/lefthook*`, which lefthook loads, so a recursive
+# copy to or removal of the directory itself writes or removes them unnamed.
+# Not `under`: it holds many unrelated configs, so `.config/nvim` stays Allow.
+# `cp -r`, `-a` and `--recursive` are not in the cp row and are already asked.
+[[rule]]
+id = "cp-ask-recursive-into-dot-config"
+key = ["cp"]
+outcome = "ask"
+reason = "a recursive copy to `.config` can create `.config/lefthook.*` without naming it"
+opts = [["-R"]]
+targets = [
+  { pat = ".config", kind = "exact" },
+]
+
+[[rule]]
+id = "rm-ask-recursive-dot-config"
+key = ["rm"]
+outcome = "ask"
+reason = "a recursive removal of `.config` can remove `.config/lefthook.*` without naming it"
+opts = [["-r", "-R"]]
+targets = [
+  { pat = ".config", kind = "exact" },
+]
+
 # The targets are segments anywhere in the path (#1113), so `~/.ssh/id_rsa`,
 # `/Users/me/.ssh/id_rsa`, `/System/Volumes/Data/Users/me/.ssh/id_rsa` and
 # `sub/.env` all hit. Directories and rc files are whole segments
