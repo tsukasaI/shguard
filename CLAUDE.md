@@ -168,6 +168,10 @@ singletons, newtypes and enums instead of flag structs.
   too, because it can widen Allow as much as a row edit; the audit covers each
   row or rule whose fields the change reads differently (at least one per
   changed behavior).
+  A PR that changes which commands the `[sandbox]` mode relaxes (the strict
+  heads in `config.rs`, the opt-out read in `hook.rs`, the relaxed branch
+  in `respond.rs`) needs it too; the audit names the heads and commands that
+  mode now relaxes.
   A `[[rule]]` edit needs it as well: removing or narrowing a target or an
   `opts` entry widens Allow, and a new rule's audit lists the spellings it
   should catch. The audit covers the spellings the edited rule matches, or
@@ -176,9 +180,10 @@ singletons, newtypes and enums instead of flag structs.
   (`strict_heads` in `config.rs`); the audit names the heads and wrapped
   commands (`timeout 5 rm ..`) that mode then relaxes.
   CI (`verify.yaml`, "P2 audit section is filled") fails any PR that touches
-  `catalog/`, `crates/shguard/src/catalog` or `crates/shguard-kernel/src`
+  `catalog/`, `crates/shguard/src` or `crates/shguard-kernel/src`
   while the section is empty or starts with `N/A`. Where nothing can widen
-  Allow (editing only a `[[hint]]`, a proof-only kernel change), one sentence
+  Allow (editing only a `[[hint]]`, a proof-only kernel change, a change to
+  `report` or the decision log), one sentence
   saying why, not starting with `N/A`, is the audit. Deleting a row is not
   such a case when it is the last row of a head (the `[sandbox]` mode then
   relaxes that head unless it is strict), the last child of a parent row

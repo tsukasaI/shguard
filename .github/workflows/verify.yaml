@@ -34,9 +34,12 @@ jobs:
         run: |
           # Pathspecs, no rename detection: a file renamed out of a watched
           # directory still lists. A git failure (bad BASE_SHA) fails the step.
-          paths=$(git diff --name-only --no-renames "$BASE_SHA" HEAD -- catalog crates/shguard/src/catalog crates/shguard-kernel/src)
+          # All of crates/shguard/src, not only its catalog loader: the
+          # [sandbox] relaxation is wired in config.rs (strict_heads),
+          # hook.rs (the opt-out) and respond.rs (#1359).
+          paths=$(git diff --name-only --no-renames "$BASE_SHA" HEAD -- catalog crates/shguard/src crates/shguard-kernel/src)
           if [ -z "$paths" ]; then
-            echo "no catalog, loader or kernel path changed; P2 audit not required"
+            echo "no catalog, shguard or kernel source path changed; P2 audit not required"
             exit 0
           fi
           # No pipefail here: only perl's exit status counts, so an awk or tr
