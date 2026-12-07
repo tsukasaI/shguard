@@ -19,9 +19,14 @@ With a `[sandbox]` table in the config, a command no catalog row covers is
 also Allow (logged as `allow_relaxed`) unless it has an opaque word, a word
 starting with `=` or with a non-ASCII byte in its name, or a strict head: a
 name in `strict_heads`, a built-in never-relaxed head, or the first word of a
-Block rule. A command name that starts with a strict head (`ghq` for `gh`) is
-strict too, a head some row names keeps its decision, and one strict command
-anywhere in the line turns the relaxation off for the whole line. This adds **P4**: the harness sandbox is enabled
+Block rule. Every word counts, not only the first: a word whose name after
+the last `/` equals a strict head in any case makes its command strict, so
+`eslint .`, `pnpm exec tsc` and `npm run watch` stay Ask (`.`, `exec` and
+`watch` are never-relaxed heads). A command name that starts with a strict
+head is strict too (`ghq` for `gh`, `shellcheck` for `sh`, `atuin` for `at`),
+a head some row names keeps its decision, and one strict command anywhere in
+the line turns the relaxation off for the whole line. These matches err
+toward Ask on purpose (#1346). This adds **P4**: the harness sandbox is enabled
 and the call does not set `dangerouslyDisableSandbox`; a call that does is
 decided without the relaxation. Block is unchanged. `shguard check` prints the
 strict heads in effect.

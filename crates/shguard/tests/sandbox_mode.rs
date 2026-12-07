@@ -55,6 +55,7 @@ const RELAXED_ALLOW: &[&str] = &[
     "echo hi | pnpm run lint",
     "make test",
     "tsc --noEmit",
+    "eslint src",
 ];
 
 const SAME: &[(&str, &str)] = &[
@@ -164,6 +165,9 @@ const SAME: &[(&str, &str)] = &[
     ("make watch", "ask"),
     ("pnpm watch", "ask"),
     ("npm run watch", "ask"),
+    ("eslint .", "ask"),
+    ("pnpm exec tsc", "ask"),
+    ("shellcheck x.sh", "ask"),
     ("atuin search", "ask"),
     ("atop", "ask"),
     ("watchexec ls", "ask"),
