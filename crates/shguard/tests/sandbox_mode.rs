@@ -56,6 +56,10 @@ const RELAXED_ALLOW: &[&str] = &[
     "make test",
     "tsc --noEmit",
     "eslint src",
+    "make semver",
+    "timeout 5 make test",
+    "make 'doas ls'",
+    "\\make test",
 ];
 
 const SAME: &[(&str, &str)] = &[
@@ -191,6 +195,10 @@ const SAME: &[(&str, &str)] = &[
     ("timeout 5 hyperfine 'doas ls'", "ask"),
     ("nice entr -s 'doas ls'", "ask"),
     ("timeout 5 osascript -e 'return 1'", "ask"),
+    ("semgrep scan", "ask"),
+    ("sgdisk -p x", "ask"),
+    ("./entrypoint.sh", "ask"),
+    ("mkdir -p src/sg", "allow"),
     ("./script.sh", "ask"),
     ("node tools/watch", "ask"),
     ("make watch", "ask"),

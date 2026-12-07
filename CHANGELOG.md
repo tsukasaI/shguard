@@ -56,6 +56,8 @@
   `sg grp -c 'doas ls'`, `hyperfine 'doas ls'`, `entr -s 'doas ls'` or an
   `osascript -e` Terminal script into Allow. The same name rules apply as
   for the heads above (`semgrep` and `sgdisk` turn the relaxation off too).
+  A user row headed by `sem`, `sg`, `hyperfine` or `entr` without `runs_code`
+  now loads with the code-running-head warning.
 
 ## 0.15.0 - 2026-12-04
 
