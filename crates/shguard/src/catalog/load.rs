@@ -24,7 +24,10 @@ use super::{Failed, LoadError, LoadWarning};
 ///   (wrappers, shell builtins that run text, interpreters, compilers);
 /// - it opens a connection or a session to another system or a multiplexer
 ///   (`ssh`, `docker`, `podman`, `kubectl`, `tmux`, `screen`, `socat`);
-/// - it changes what later commands do or schedules code (`trap`, `crontab`).
+/// - it changes what later commands do or schedules code (`trap`, `crontab`,
+///   `at`, `batch`, `systemd-run`, `systemctl`, `launchctl`);
+/// - it runs another command as another user (`sudo`, `doas`, `run0`,
+///   `pkexec`).
 ///
 /// The `g`-prefixed names are the Homebrew GNU builds of the same tools.
 const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
@@ -61,6 +64,12 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
     b"tmux",
     b"crontab",
     b"launchctl",
+    b"at",
+    b"batch",
+    b"systemd-run",
+    b"systemctl",
+    b"run0",
+    b"pkexec",
     b"sed",
     b"gsed",
     b"awk",
@@ -154,6 +163,12 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
 ///   listed although a command name starting with `su` is already strict:
 ///   the prefix test reads only the command name, so `nice sudo ls` needs
 ///   the entry.
+/// - `crontab`, `at`, `batch`, `systemd-run` and `systemctl` hand a job to a
+///   daemon (cron, atd, systemd) that runs it outside the sandbox, and `run0`
+///   and `pkexec` run their operand as another user.
+/// - `watch`, `flock`, `parallel`, `script` and `expect` run a command string
+///   (`watch 'doas ls'`, `flock x -c 'sudo ls'`) whose words the strict test
+///   never sees.
 pub(crate) const NEVER_RELAXED_HEADS: &[&[u8]] = &[
     b"eval",
     b"source",
@@ -194,6 +209,18 @@ pub(crate) const NEVER_RELAXED_HEADS: &[&[u8]] = &[
     b"sudo",
     b"doas",
     b"launchctl",
+    b"crontab",
+    b"at",
+    b"batch",
+    b"systemd-run",
+    b"systemctl",
+    b"run0",
+    b"pkexec",
+    b"watch",
+    b"flock",
+    b"parallel",
+    b"script",
+    b"expect",
 ];
 
 const VERSIONED_INTERPRETERS: &[&[u8]] = &[
