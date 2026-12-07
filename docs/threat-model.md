@@ -50,8 +50,14 @@ list as default-Ask become Allow, among them `sed -i d /etc/passwd` and
 test `ask_to_allow_flips` in `crates/shguard/tests/acceptance.rs` prints
 them. Heads that reach a host, a daemon or an existing session
 outside the sandbox (`ssh`, `docker`, `kubectl`, `socat`, `tmux`, `screen`,
-`launchctl`), and heads that run their operand as another user (`su`,
-`sudo`, `doas`), are never relaxed.
+`launchctl`, and the schedulers and service managers `crontab`, `at`, `batch`, `systemd-run`,
+`systemctl`), heads that run their operand as another user (`su`, `sudo`,
+`doas`, `run0`, `pkexec`), and heads that run a command string (`watch`,
+`flock`, `parallel`, `script`, `expect`) are never relaxed. The never-relaxed
+list does not name every such program: GNU parallel's `sem`, `sg -c`,
+`hyperfine` and `machinectl shell`, among others, are relaxed. The strict test reads literal words only, so a command reached
+through a string, a script, an interpreter or an argv built at run time
+(`xargs`) is not seen and relies on the sandbox.
 
 ## Out of scope
 

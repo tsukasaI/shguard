@@ -34,6 +34,16 @@
   `nice sudo ls` into Allow. A user row for `launchctl` without
   `runs_code` now loads with the code-running-head warning, as one for
   `crontab` does.
+- `crontab`, `at`, `batch`, `systemd-run`, `systemctl`, `run0`, `pkexec`,
+  `watch`, `flock`, `parallel`, `script` and `expect` are never-relaxed
+  heads, so the `[sandbox]` mode no longer turns `crontab jobs.txt`,
+  `systemctl --user start x` or `watch 'doas ls'` into Allow. A word whose
+  name after the last `/` equals one of them in any case (`pnpm watch`,
+  `node tools/watch`), or a command name that starts with one (`atuin`,
+  `watchexec`, `./script.sh`), turns the relaxation off for the whole line.
+  A user row headed by `at`, `batch`, `systemd-run`, `systemctl`,
+  `run0` or `pkexec` without `runs_code` now loads with the code-running-head
+  warning.
 
 ## 0.15.0 - 2026-12-04
 
