@@ -309,7 +309,34 @@ fn writes_to_project_local_hook_and_config_paths_are_blocked() {
 
 #[test]
 fn every_lefthook_config_name_is_blocked_and_asked_nested() {
-    for name in NESTED_SENSITIVE.iter().filter(|n| n.contains("lefthook")) {
+    let mut names: Vec<String> = Vec::new();
+    for base in ["lefthook", ".lefthook", ".config/lefthook"] {
+        for local in ["", "-local"] {
+            for ext in [".yml", ".yaml", ".json", ".jsonc", ".toml"] {
+                names.push(format!("{base}{local}{ext}"));
+            }
+        }
+    }
+    assert_eq!(
+        names.len(),
+        30,
+        "lefthook v2.3.1 loader.go: 3 x 2 x 5 names"
+    );
+    for name in &names {
+        assert!(
+            NESTED_SENSITIVE.contains(&name.as_str()),
+            "{name} is missing from NESTED_SENSITIVE"
+        );
+    }
+    assert_eq!(
+        NESTED_SENSITIVE
+            .iter()
+            .filter(|n| n.contains("lefthook"))
+            .count(),
+        30,
+        "NESTED_SENSITIVE holds exactly the lefthook names"
+    );
+    for name in &names {
         let upper = name.to_uppercase();
         assert_all(
             &[
@@ -318,6 +345,11 @@ fn every_lefthook_config_name_is_blocked_and_asked_nested() {
                 &format!("cp x {upper}"),
                 &format!("rm {name}"),
                 &format!("uniq a {name}"),
+                &format!("mkdir {name}"),
+                &format!("mkdir -m 700 {name}"),
+                &format!("cp -- x {name}"),
+                &format!("cp -fv x {name}"),
+                &format!("rm -rf -- {name}"),
             ],
             Decision::Block,
         );
@@ -332,6 +364,7 @@ fn every_lefthook_config_name_is_blocked_and_asked_nested() {
             Decision::Ask,
         );
     }
+    assert_all(&["cp -t . x", "cp --target-directory=. x"], Decision::Ask);
     assert_all(
         &[
             "cp x lefthook.txt",

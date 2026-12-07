@@ -153,8 +153,10 @@ recorded, not hidden.
   and their `-local` forms, with `.yml`, `.yaml`, `.json`, `.jsonc` or
   `.toml`); lefthook can also load config through `extends:` (any path),
   `remotes` and the `LEFTHOOK_CONFIG` environment variable, and it runs
-  scripts from `.lefthook/` and `.lefthook-local/`, none of which a name list
-  catches (#1354).
+  scripts from `.lefthook/` and `.lefthook-local/` (the default `source_dir`
+  and `source_dir_local`), none of which a name list catches. A name list
+  also misses `cp -R p .config` and `rm -rf .config`, which write or remove
+  `.config/lefthook.*` without naming it (#1354).
 - **git push remotes.** Pushes to `https:`, `http:`, `ssh:`, `git:`,
   `git+ssh:`, `ssh+git:`, `file:`, `ftp:` and `ftps:` URLs (the same schemes
   fetch asks, #1317) and to absolute or `~` paths, quoted or not (git expands
