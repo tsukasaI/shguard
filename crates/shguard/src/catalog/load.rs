@@ -142,6 +142,10 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
     b"chroot",
     b"podman",
     b"screen",
+    b"sem",
+    b"sg",
+    b"hyperfine",
+    b"entr",
 ];
 
 /// Heads the `[sandbox]` mode never relaxes, whatever the config says: the
@@ -169,6 +173,9 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
 /// - `watch`, `flock`, `parallel`, `script` and `expect` run a command string
 ///   (`watch 'doas ls'`, `flock x -c 'sudo ls'`) whose words the strict test
 ///   never sees.
+/// - `sem` (GNU parallel's semaphore alias), `sg -c`, `hyperfine`, `entr -s`
+///   and `osascript -e` run a command or script string the strict test never
+///   reads (`hyperfine 'doas ls'`).
 pub(crate) const NEVER_RELAXED_HEADS: &[&[u8]] = &[
     b"eval",
     b"source",
@@ -221,6 +228,11 @@ pub(crate) const NEVER_RELAXED_HEADS: &[&[u8]] = &[
     b"parallel",
     b"script",
     b"expect",
+    b"sem",
+    b"sg",
+    b"hyperfine",
+    b"entr",
+    b"osascript",
 ];
 
 const VERSIONED_INTERPRETERS: &[&[u8]] = &[
