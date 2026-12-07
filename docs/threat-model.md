@@ -148,7 +148,13 @@ recorded, not hidden.
   (`sub/.git/config`, so also `cp -R p/.git .`, which creates `.git` without
   naming it, and is Ask rather than Block). `cp -R` with a `.` operand is
   Ask, since it can bring them in unnamed. Still Allow: `cp -R p sub` into
-  another directory, and `rm` of a nested copy.
+  another directory, and `rm` of a nested copy. The lefthook names are the
+  ones lefthook loads by itself (`lefthook`, `.lefthook`, `.config/lefthook`
+  and their `-local` forms, with `.yml`, `.yaml`, `.json`, `.jsonc` or
+  `.toml`); lefthook can also load config through `extends:` (any path),
+  `remotes` and the `LEFTHOOK_CONFIG` environment variable, and it runs
+  scripts from `.lefthook/` and `.lefthook-local/`, none of which a name list
+  catches (#1354).
 - **git push remotes.** Pushes to `https:`, `http:`, `ssh:`, `git:`,
   `git+ssh:`, `ssh+git:`, `file:`, `ftp:` and `ftps:` URLs (the same schemes
   fetch asks, #1317) and to absolute or `~` paths, quoted or not (git expands

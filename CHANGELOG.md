@@ -44,6 +44,12 @@
   A user row headed by `at`, `batch`, `systemd-run`, `systemctl`,
   `run0` or `pkexec` without `runs_code` now loads with the code-running-head
   warning.
+- `cp`, `mkdir`, `rm` and `uniq` now treat every config name lefthook loads
+  like `lefthook.yml`: `lefthook`, `.lefthook` and `.config/lefthook`, each
+  also as `-local`, with `.yml`, `.yaml`, `.json`, `.jsonc` or `.toml`.
+  `cp x lefthook-local.yml` and `cp x .config/lefthook.toml` were Allow and
+  are now Block (Ask below another directory), as the next commit runs what
+  they write (#1354).
 
 ## 0.15.0 - 2026-12-04
 
