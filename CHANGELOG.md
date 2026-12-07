@@ -37,10 +37,11 @@
 - `crontab`, `at`, `batch`, `systemd-run`, `systemctl`, `run0`, `pkexec`,
   `watch`, `flock`, `parallel`, `script` and `expect` are never-relaxed
   heads, so the `[sandbox]` mode no longer turns `crontab jobs.txt`,
-  `systemctl --user start x` or `watch 'doas ls'` into Allow. A bare word
-  equal to one of them anywhere in a command (`pnpm watch`) and a command
-  name that starts with one (`atuin`, `watchexec`) make the command Ask
-  too. A user row headed by `at`, `batch`, `systemd-run`, `systemctl`,
+  `systemctl --user start x` or `watch 'doas ls'` into Allow. A word whose
+  name after the last `/` equals one of them in any case (`pnpm watch`,
+  `node tools/watch`), or a command name that starts with one (`atuin`,
+  `watchexec`, `./script.sh`), turns the relaxation off for the whole line.
+  A user row headed by `at`, `batch`, `systemd-run`, `systemctl`,
   `run0` or `pkexec` without `runs_code` now loads with the code-running-head
   warning.
 
