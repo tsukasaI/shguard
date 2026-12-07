@@ -53,9 +53,11 @@ outside the sandbox (`ssh`, `docker`, `kubectl`, `socat`, `tmux`, `screen`,
 `launchctl`, and the schedulers and service managers `crontab`, `at`, `batch`, `systemd-run`,
 `systemctl`), heads that run their operand as another user (`su`, `sudo`,
 `doas`, `run0`, `pkexec`), and heads that run a command string (`watch`,
-`flock`, `parallel`, `script`, `expect`) are never relaxed. The never-relaxed
-list does not name every such program: GNU parallel's `sem`, `sg -c`,
-`hyperfine` and `machinectl shell`, among others, are relaxed. The strict test reads literal words only, so a command reached
+`flock`, `parallel`, `sem`, `sg`, `hyperfine`, `entr`, `script`, `expect`,
+`osascript`) are never relaxed. The never-relaxed
+list does not name every such program: `machinectl shell` and the D-Bus
+routes to systemd's transient units (`busctl`, `gdbus`, `dbus-send`), among
+others, are relaxed. The strict test reads literal words only, so a command reached
 through a string, a script, an interpreter or an argv built at run time
 (`xargs`) is not seen and relies on the sandbox.
 

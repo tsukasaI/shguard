@@ -51,6 +51,11 @@
   `cp x .config/lefthook.toml` were Allow and are now Block (Ask below
   another directory), as the next git hook lefthook runs (a commit, say)
   runs what they write (#1354).
+- `sem`, `sg`, `hyperfine`, `entr` and `osascript` are never-relaxed heads,
+  so the `[sandbox]` mode no longer turns `sem 'doas ls'`,
+  `sg grp -c 'doas ls'`, `hyperfine 'doas ls'`, `entr -s 'doas ls'` or an
+  `osascript -e` Terminal script into Allow. The same name rules apply as
+  for the heads above (`semgrep` and `sgdisk` turn the relaxation off too).
 
 ## 0.15.0 - 2026-12-04
 
