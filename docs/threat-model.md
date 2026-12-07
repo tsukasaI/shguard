@@ -155,8 +155,8 @@ recorded, not hidden.
   `remotes` and the `LEFTHOOK_CONFIG` environment variable, and it runs
   scripts from `.lefthook/` and `.lefthook-local/` (the default `source_dir`
   and `source_dir_local`), none of which a name list catches. `cp -R` to
-  and `rm -r` of `.config` itself are Ask, since they write or remove
-  `.config/lefthook.*` without naming it (#1354); `.config` is not an
+  or from `.config` and `rm -r` of `.config` itself are Ask, since they write
+  or remove `.config/lefthook.*` without naming it (#1354, #1370); `.config` is not an
   `under` target, so `cp -R p .config/nvim` stays Allow.
 - **git push remotes.** Pushes to `https:`, `http:`, `ssh:`, `git:`,
   `git+ssh:`, `ssh+git:`, `file:`, `ftp:` and `ftps:` URLs (the same schemes

@@ -1506,11 +1506,12 @@ targets = [
 # copy to or removal of the directory itself writes or removes them unnamed.
 # Not `under`: it holds many unrelated configs, so `.config/nvim` stays Allow.
 # `cp -r`, `-a` and `--recursive` are not in the cp row and are already asked.
+# The source operand counts too, so `cp -R .config backup` is asked.
 [[rule]]
 id = "cp-ask-recursive-into-dot-config"
 key = ["cp"]
 outcome = "ask"
-reason = "a recursive copy to `.config` can create `.config/lefthook.*` without naming it"
+reason = "a recursive copy to or from `.config` can create `.config/lefthook.*` without naming it"
 opts = [["-R"]]
 targets = [
   { pat = ".config", kind = "exact" },
