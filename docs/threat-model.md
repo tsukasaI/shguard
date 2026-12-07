@@ -154,9 +154,10 @@ recorded, not hidden.
   `.toml`); lefthook can also load config through `extends:` (any path),
   `remotes` and the `LEFTHOOK_CONFIG` environment variable, and it runs
   scripts from `.lefthook/` and `.lefthook-local/` (the default `source_dir`
-  and `source_dir_local`), none of which a name list catches. A name list
-  also misses `cp -R p .config` and `rm -rf .config`, which write or remove
-  `.config/lefthook.*` without naming it (#1354).
+  and `source_dir_local`), none of which a name list catches. `cp -R` to
+  or from `.config` and `rm -r` of `.config` itself are Ask, since they write
+  or remove `.config/lefthook.*` without naming it (#1354, #1370); `.config` is not an
+  `under` target, so `cp -R p .config/nvim` stays Allow.
 - **git push remotes.** Pushes to `https:`, `http:`, `ssh:`, `git:`,
   `git+ssh:`, `ssh+git:`, `file:`, `ftp:` and `ftps:` URLs (the same schemes
   fetch asks, #1317) and to absolute or `~` paths, quoted or not (git expands

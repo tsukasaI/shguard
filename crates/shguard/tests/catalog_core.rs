@@ -379,6 +379,56 @@ fn every_lefthook_config_name_is_blocked_and_asked_nested() {
 }
 
 #[test]
+fn recursive_copy_to_and_removal_of_dot_config_are_asked() {
+    assert_all(
+        &[
+            "cp -R p .config",
+            "cp -R p/ .config",
+            "cp -r p .config",
+            "cp -a p .config",
+            "cp --recursive p .config",
+            "cp -R p ./.config",
+            "cp -R p .config/",
+            "cp -Rf p .config",
+            "cp -fR p .config",
+            "cp -R -- p .config",
+            "cp p .config -R",
+            "cp -t .config p",
+            "cp --target-directory=.config p",
+            "cp -R p .CONFIG",
+            "rm -rf .config",
+            "rm -r .config/",
+            "rm -fr ./.config",
+            "rm -R .config",
+            "rm -rf -- .config",
+            "rm .config -r",
+            "rm -rf .CONFIG",
+            "mv p .config",
+            "ln -s p .config",
+            "rsync -a p/ .config",
+            "rm -d .config",
+            "cp -R .config backup",
+            "cp -R p/. .config/.",
+            "cp -R p .config//",
+            "rm -rf ./.config/./",
+            "cp -R p \".config\"",
+            "cp -RL p .config",
+        ],
+        Decision::Ask,
+    );
+    assert_all(
+        &[
+            "cp p .config/foo",
+            "cp -R p .config/nvim",
+            "cp -R p sub/.config",
+            "rm .config/nvim/init.lua",
+            "rm -rf .config/nvim",
+        ],
+        Decision::Allow,
+    );
+}
+
+#[test]
 fn nested_hook_and_config_paths_and_recursive_copies_into_cwd_are_asked() {
     assert_all(
         &[
