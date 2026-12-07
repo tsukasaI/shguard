@@ -35,8 +35,7 @@ jobs:
           # Pathspecs, no rename detection: a file renamed out of a watched
           # directory still lists. A git failure (bad BASE_SHA) fails the step.
           # All of crates/shguard/src, not only its catalog loader: the
-          # [sandbox] relaxation is wired in config.rs (strict_heads),
-          # hook.rs (the opt-out) and respond.rs (#1359).
+          # [sandbox] relaxation is wired outside it (#1359).
           paths=$(git diff --name-only --no-renames "$BASE_SHA" HEAD -- catalog crates/shguard/src crates/shguard-kernel/src)
           if [ -z "$paths" ]; then
             echo "no catalog, shguard or kernel source path changed; P2 audit not required"
@@ -51,7 +50,7 @@ jobs:
             | perl -0pe 's/<!--.*?-->//gs; s{^[ \t]*https?://\S+[ \t]*$}{}mg; s/\A\s+//; s/\s+\z//')
           case "$section" in
             "" | N/A*)
-              echo "::error::these paths changed: $(printf '%s' "$paths" | tr '\n' ' '). Fill in the PR body's '## P2 audit' section with the spellings tried, the decision shguard returns for each and the real tool's argv parsing (CLAUDE.md, 'Tests and catalog'); it is empty or starts with N/A."
+              echo "::error::these paths changed: $(printf '%s' "$paths" | tr '\n' ' '). Fill in the PR body's '## P2 audit' section with the spellings tried, the decision shguard returns for each and the real tool's argv parsing (CLAUDE.md, 'Tests and catalog'), or, where nothing can widen Allow, one sentence saying why; it is empty or starts with N/A."
               exit 1
               ;;
           esac
