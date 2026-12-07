@@ -16,8 +16,10 @@ when a PR changes how the loader or kernel reads a row's or rule's fields or
 which heads it accepts (crates/shguard/src/catalog, crates/shguard-kernel/src;
 see CLAUDE.md, "Tests and catalog"); the audit then covers each row or rule
 the change reads differently. Removing a Block rule or turning it into an
-Ask also lets the [sandbox] mode relax its head. CI fails a PR touching
-catalog/, crates/shguard/src/catalog or crates/shguard-kernel/src while this
+Ask also lets the [sandbox] mode relax its head, and so can any change to
+how that mode picks strict heads or relaxes (e.g. config.rs, catalog/load.rs,
+hook.rs, respond.rs, the kernel's relaxed.rs). CI fails a PR touching
+catalog/, crates/shguard/src or crates/shguard-kernel/src while this
 section is empty or starts with N/A; where nothing can widen Allow, one
 sentence saying why, not starting with N/A, is enough.
 Goal: find a spelling the row Allows that the real tool
@@ -34,4 +36,4 @@ command-to-decision test with the decision the audit recorded
 README recipe).
 -->
 
-N/A: no change under catalog/, crates/shguard/src/catalog or crates/shguard-kernel/src
+N/A: no change under catalog/, crates/shguard/src or crates/shguard-kernel/src
