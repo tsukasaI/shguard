@@ -1,5 +1,6 @@
 # Local Claude Code state stays untracked; repo-specific agent rules are
-# tracked so worktrees and fresh checkouts load them. `!/.claude/` overrides
+# tracked so worktrees and fresh checkouts load them. Files in .claude/rules/
+# are public: no absolute home paths or personal data. `!/.claude/` overrides
 # a global `.claude/` ignore, which would hide the whole directory.
 !/.claude/
 /.claude/*
