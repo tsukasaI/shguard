@@ -146,6 +146,9 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
     b"sg",
     b"hyperfine",
     b"entr",
+    b"open",
+    b"shortcuts",
+    b"automator",
 ];
 
 /// Heads the `[sandbox]` mode never relaxes, whatever the config says: the
@@ -170,6 +173,11 @@ const INEXPRESSIBLE_HEADS: &[&[u8]] = &[
 /// - `crontab`, `at`, `batch`, `systemd-run` and `systemctl` hand a job to a
 ///   daemon (cron, atd, systemd) that runs it outside the sandbox, and `run0`
 ///   and `pkexec` run their operand as another user.
+/// - `open` hands a file or an app to Launch Services, which starts it outside
+///   the sandbox (`open x.command` runs in Terminal); `shortcuts run` and
+///   `automator` run a workflow there too. `shortcuts` is listed although a
+///   command name starting with `sh` is already strict: the prefix test reads
+///   only the command name, so `timeout 5 shortcuts run x` needs the entry.
 /// - `watch`, `flock`, `parallel`, `script` and `expect` run a command string
 ///   (`watch 'doas ls'`, `flock x -c 'sudo ls'`) whose words the strict test
 ///   never sees.
@@ -233,6 +241,9 @@ pub(crate) const NEVER_RELAXED_HEADS: &[&[u8]] = &[
     b"hyperfine",
     b"entr",
     b"osascript",
+    b"open",
+    b"shortcuts",
+    b"automator",
 ];
 
 const VERSIONED_INTERPRETERS: &[&[u8]] = &[
