@@ -60,10 +60,11 @@
   now loads with the code-running-head warning.
 - `open`, `shortcuts` and `automator` are never-relaxed heads, so the
   `[sandbox]` mode no longer turns `open -a Terminal x.sh`, `open x.command`,
-  `shortcuts run x` or `automator x.workflow` into Allow: each hands the
+  `timeout 5 shortcuts run x` or `automator x.workflow` into Allow (a bare
+  `shortcuts` command was already strict through `sh`): each hands the
   file, app or workflow to a service outside the sandbox (#1374). The same
-  name rules apply as for the heads above: a word equal to one of them in
-  any case (`make open`, `timeout 5 shortcuts run x`) or a command name that
+  name rules apply as for the heads above: a word whose basename equals one
+  of them in any case (`make open`, `timeout 5 shortcuts run x`) or a command name that
   starts with `open` (`openssl`, `opencode`) turns the relaxation off for
   the whole line. A user row headed by `open`, `shortcuts` or `automator`
   without `runs_code` now loads with the code-running-head warning.
