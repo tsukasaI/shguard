@@ -1,4 +1,9 @@
-/.claude/
+# Local Claude Code state stays untracked; repo-specific agent rules are
+# tracked so worktrees and fresh checkouts load them. `!/.claude/` overrides
+# a global `.claude/` ignore, which would hide the whole directory.
+!/.claude/
+/.claude/*
+!/.claude/rules/
 target/
 # Creusot output is regenerated on every proof run (#1005): verif/ embeds
 # spans whose relative paths depend on the checkout location and on where
