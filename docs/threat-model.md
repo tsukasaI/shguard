@@ -51,7 +51,9 @@ test `ask_to_allow_flips` in `crates/shguard/tests/acceptance.rs` prints
 them. Heads that reach a host, a daemon or an existing session
 outside the sandbox (`ssh`, `docker`, `kubectl`, `socat`, `tmux`, `screen`,
 `launchctl`, and the schedulers and service managers `crontab`, `at`, `batch`, `systemd-run`,
-`systemctl`), heads that run their operand as another user (`su`, `sudo`,
+`systemctl`, and `open`, `shortcuts` and `automator`, which hand a file, an
+app or a workflow to Launch Services or another service outside the sandbox
+(#1374)), heads that run their operand as another user (`su`, `sudo`,
 `doas`, `run0`, `pkexec`), and heads that run a command string (`watch`,
 `flock`, `parallel`, `sem`, `sg`, `hyperfine`, `entr`, `script`, `expect`,
 `osascript`) are never relaxed. The never-relaxed
