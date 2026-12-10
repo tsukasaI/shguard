@@ -152,7 +152,7 @@ jobs:
                 test "${SECONDS}" -lt "${run_deadline}" \
                   || { echo "::error::verify's push run did not finish within 120 minutes of this step starting; re-run this job once that run has succeeded"; exit 1; }
                 ;;
-              *) echo "::error::verify push run on main is ${state}; re-run that verify run (gh run rerun <id>), then re-run this job"; exit 1 ;;
+              *) echo "::error::verify push run on main is ${state}; read its log: if the failure was transient, re-run it (gh run rerun <id>), then this job; otherwise fix main and tag the fixed commit"; exit 1 ;;
             esac
             failures=0
             sleep 30
