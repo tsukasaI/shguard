@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use shguard::catalog::{EMBEDDED, LoadError};
 use shguard::config::{Settings, settings};
 use shguard::hook::render;
-use shguard::respond::answer_classified;
+use shguard::respond::answer;
 
 const DEFAULT: &str = "ask_outcome = \"ask\"\n";
 const SANDBOX: &str =
@@ -31,7 +31,7 @@ fn input(cmd: &str, opt_out: Option<bool>) -> Vec<u8> {
 }
 
 fn word(s: &Settings, cmd: &str, opt_out: Option<bool>) -> String {
-    let answered = answer_classified(&input(cmd, opt_out), Ok(s));
+    let answered = answer(&input(cmd, opt_out), Ok(s));
     wire_word(&render(answered.response()), cmd)
 }
 
@@ -297,7 +297,7 @@ fn a_non_boolean_opt_out_is_an_ask() {
     })
     .to_string()
     .into_bytes();
-    let answered = answer_classified(&bad, Ok(&relaxed));
+    let answered = answer(&bad, Ok(&relaxed));
     assert_eq!(
         wire_word(&render(answered.response()), "pnpm install"),
         "ask"
@@ -308,7 +308,7 @@ fn a_non_boolean_opt_out_is_an_ask() {
 fn a_relaxed_allow_has_its_own_class() {
     let relaxed = load(SANDBOX);
     let class = |cmd: &str| {
-        answer_classified(&input(cmd, None), Ok(&relaxed))
+        answer(&input(cmd, None), Ok(&relaxed))
             .decision
             .map(|d| d.class.as_str())
     };

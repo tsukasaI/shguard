@@ -17,32 +17,22 @@ use serde_json::{Value, json};
 use crate::decision_class::DecisionClass;
 use crate::hook::{Response, WireDecision};
 
-#[cfg(test)]
-fn entry(unix_secs: u64, command: Option<&str>, response: &Response) -> Option<Value> {
-    let mut line = entry_classified(unix_secs, command, response, DecisionClass::Allow)?;
-    if let Some(fields) = line.as_object_mut() {
-        fields.remove("class");
-    }
-    Some(line)
-}
-
-/// The log line for one answer with the stable `class` name of the decision,
-/// or `None` when there is nothing to log (a non-Bash tool gets no decision).
+/// The log line for one answer with the stable `class` name of the decision.
 #[must_use]
-pub fn entry_classified(
+pub fn entry(
     unix_secs: u64,
     command: Option<&str>,
     response: &Response,
     class: DecisionClass,
-) -> Option<Value> {
-    let WireDecision { word, reason } = response.decision()?;
-    Some(json!({
+) -> Value {
+    let WireDecision { word, reason } = response.decision();
+    json!({
         "ts": unix_secs,
         "decision": word,
         "reason": reason,
         "command": command,
         "class": class.as_str(),
-    }))
+    })
 }
 
 /// The bytes of one log line, newline-terminated. Serializing a [`Value`]
@@ -356,17 +346,16 @@ mod tests {
     }
 
     #[test]
-    fn entries_append_one_line_each_and_skip_no_decision() {
+    fn entries_append_one_line_each() {
         let dir = ok(tempfile::tempdir());
         let log = dir.path().join("decisions.jsonl");
         let answers = [
             (Some("ls -la"), Response::Allow(String::new())),
             (Some("rm -rf /"), Response::Deny(String::new())),
-            (None, Response::NoDecision),
             (Some("unknowntool x"), Response::Ask(String::new())),
         ];
         for (command, response) in &answers {
-            let bytes = entry(1, *command, response).as_ref().and_then(line);
+            let bytes = line(&entry(1, *command, response, DecisionClass::Allow));
             if let Some(bytes) = bytes {
                 ok(append(&log, &bytes));
             }
@@ -384,50 +373,36 @@ mod tests {
 
     #[test]
     fn entries() {
-        assert_eq!(entry(1, Some("ls"), &Response::NoDecision), None);
-        let Some(e) = entry(7, Some("ls -l"), &Response::Allow("r".to_owned())) else {
-            panic!("an Allow is logged");
-        };
+        let class = DecisionClass::Allow;
+        let e = entry(7, Some("ls -l"), &Response::Allow("r".to_owned()), class);
         assert_eq!(e["ts"], 7);
         assert_eq!(e["decision"], "allow");
         assert_eq!(e["reason"], "r");
         assert_eq!(e["command"], "ls -l");
-        let Some(e) = entry(7, None, &Response::Ask("bad".to_owned())) else {
-            panic!("an Ask is logged");
-        };
+        let e = entry(7, None, &Response::Ask("bad".to_owned()), class);
         assert_eq!(e["decision"], "ask");
         assert!(e["command"].is_null());
-        let Some(e) = entry(7, Some("rm -rf /"), &Response::Deny("no".to_owned())) else {
-            panic!("a Deny is logged");
-        };
+        let e = entry(7, Some("rm -rf /"), &Response::Deny("no".to_owned()), class);
         assert_eq!(e["decision"], "deny");
     }
 
     #[test]
-    fn a_classified_entry_carries_the_class_name() {
+    fn an_entry_carries_the_class_name() {
         let class = DecisionClass::Allow;
-        let Some(e) = entry_classified(3, Some("ls"), &Response::Allow(String::new()), class)
-        else {
-            panic!("an Allow is logged");
-        };
+        let e = entry(3, Some("ls"), &Response::Allow(String::new()), class);
         assert_eq!(e["class"], "allow");
         assert_eq!(e["decision"], "allow");
         assert_eq!(e["command"], "ls");
-        assert_eq!(
-            entry_classified(3, None, &Response::NoDecision, class),
-            None
-        );
-        let Some(plain) = entry(3, Some("ls"), &Response::Allow(String::new())) else {
-            panic!("an Allow is logged");
-        };
-        assert!(plain.get("class").is_none());
     }
 
     #[test]
     fn a_line_is_one_json_object() {
-        let Some(e) = entry(1, Some("echo 'a\nb'"), &Response::Allow(String::new())) else {
-            panic!("logged");
-        };
+        let e = entry(
+            1,
+            Some("echo 'a\nb'"),
+            &Response::Allow(String::new()),
+            DecisionClass::Allow,
+        );
         let Some(bytes) = line(&e) else {
             panic!("serializes");
         };

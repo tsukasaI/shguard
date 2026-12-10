@@ -57,8 +57,6 @@ pub fn parse_request(stdin: &[u8]) -> Request {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Response {
-    /// No decision: Claude Code carries on as if no hook were installed.
-    NoDecision,
     Allow(String),
     Ask(String),
     Deny(String),
@@ -72,23 +70,24 @@ pub(crate) struct WireDecision<'reason> {
 
 impl Response {
     #[must_use]
-    pub(crate) fn decision(&self) -> Option<WireDecision<'_>> {
+    pub(crate) fn decision(&self) -> WireDecision<'_> {
         let (word, reason) = match self {
-            Self::NoDecision => return None,
             Self::Allow(r) => ("allow", r),
             Self::Ask(r) => ("ask", r),
             Self::Deny(r) => ("deny", r),
         };
-        Some(WireDecision { word, reason })
+        WireDecision { word, reason }
     }
 }
 
-/// The JSON object written to stdout.
+/// The JSON object written to stdout. `None` is no decision: Claude Code
+/// carries on as if no hook were installed.
 #[must_use]
-pub fn render(response: &Response) -> Value {
-    let Some(WireDecision { word, reason }) = response.decision() else {
+pub fn render(response: Option<&Response>) -> Value {
+    let Some(response) = response else {
         return json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse" } });
     };
+    let WireDecision { word, reason } = response.decision();
     json!({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
@@ -122,7 +121,7 @@ pub fn panic_output() -> Vec<u8> {
 mod tests {
     use super::*;
 
-    fn decision(r: &Response) -> Option<String> {
+    fn decision(r: Option<&Response>) -> Option<String> {
         render(r)["hookSpecificOutput"]["permissionDecision"]
             .as_str()
             .map(str::to_owned)
@@ -177,20 +176,20 @@ mod tests {
 
     #[test]
     fn renders_decisions() {
-        assert_eq!(decision(&Response::NoDecision), None);
+        assert_eq!(decision(None), None);
         assert_eq!(
-            decision(&Response::Allow(String::new())).as_deref(),
+            decision(Some(&Response::Allow(String::new()))).as_deref(),
             Some("allow")
         );
         assert_eq!(
-            decision(&Response::Ask(String::new())).as_deref(),
+            decision(Some(&Response::Ask(String::new()))).as_deref(),
             Some("ask")
         );
         assert_eq!(
-            decision(&Response::Deny(String::new())).as_deref(),
+            decision(Some(&Response::Deny(String::new()))).as_deref(),
             Some("deny")
         );
-        let none = render(&Response::NoDecision);
+        let none = render(None);
         assert_eq!(none["hookSpecificOutput"]["hookEventName"], "PreToolUse");
     }
 
