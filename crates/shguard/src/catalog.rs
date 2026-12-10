@@ -5,12 +5,20 @@
 mod dto;
 mod embedded;
 mod error;
+mod guidance;
+pub(crate) mod heads;
 pub(crate) mod load;
+mod row;
+mod rule;
+pub(crate) mod source;
+mod spelling;
+mod user_config;
 
 pub use dto::AskOutcome;
 pub use embedded::EMBEDDED;
 pub use error::{Failed, LoadError, LoadWarning};
-pub use load::{
-    Checked, ConfigHead, GuidanceText, Hint, Loaded, Origin, ParsedFile, RowOrigin, Source,
-    TEXT_CAP, load, parse_config,
-};
+pub use guidance::{GuidanceText, Hint, TEXT_CAP};
+pub use load::{Checked, Loaded, load};
+pub use row::RowOrigin;
+pub use source::{Origin, ParsedFile, Source};
+pub use user_config::{ConfigHead, parse_config};
