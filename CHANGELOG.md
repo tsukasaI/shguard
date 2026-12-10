@@ -71,6 +71,15 @@
   starts with `open` (`openssl`, `opencode`) turns the relaxation off for
   the whole line. A user row headed by `open`, `shortcuts` or `automator`
   without `runs_code` now loads with the code-running-head warning.
+- `genv`, `trap`, `pwsh-lts` and `pwsh-preview` are never-relaxed heads, so
+  the `[sandbox]` mode no longer turns `genv -S 'sudo ls'`,
+  `trap 'sudo ls' EXIT` or `timeout 5 pwsh-lts -c 'doas ls'` into Allow, as
+  it already did not for `env` and `pwsh`: each runs a command string whose
+  words the strict test never sees. Plain uses such as `genv ls` or
+  `trap - EXIT` are Ask in this mode too. The same name rules apply as for the
+  heads above: a word whose basename equals one of them in any case
+  (`make trap`) or a command name that starts with one turns the relaxation
+  off for the whole line (#1388).
 
 ## 0.15.0 - 2026-12-04
 
