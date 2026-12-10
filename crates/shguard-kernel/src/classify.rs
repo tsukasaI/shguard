@@ -12,9 +12,9 @@
 //!   `["git"]` covers `git --version` but not `git push`, where `push` would
 //!   otherwise read as an inert operand.
 //!
-//! The catalog's global grammars (words between key segments, as in
-//! `git -C x status`) are NOT used in v1: such a command matches no row with
-//! the longer key, which is conservative (it ends in Ask, never Allow).
+//! Words between key segments, as in `git -C x status`, are not skipped: such
+//! a command matches no row with the longer key, which is conservative (it
+//! ends in Ask, never Allow).
 //!
 //! An uncovered command's reason is, apart from `OpaqueCommandName` and
 //! `NoRow`, that of the matching row with the longest key (#1044): the most
@@ -548,15 +548,12 @@ mod tests {
     }
 
     fn catalog() -> Catalog {
-        Catalog::new(
-            vec![
-                row(&["ls"], ls_grammar(), RunsCode::No),
-                row(&["git"], git_grammar(), RunsCode::No),
-                row(&["git", "status"], no_args(), RunsCode::No),
-                row(&["sh"], ls_grammar(), RunsCode::Yes),
-            ],
-            Vec::new(),
-        )
+        Catalog::new(vec![
+            row(&["ls"], ls_grammar(), RunsCode::No),
+            row(&["git"], git_grammar(), RunsCode::No),
+            row(&["git", "status"], no_args(), RunsCode::No),
+            row(&["sh"], ls_grammar(), RunsCode::Yes),
+        ])
     }
 
     fn lit_word(s: &str) -> Word {
@@ -665,10 +662,7 @@ mod tests {
 
     #[test]
     fn a_runs_code_child_blocks_its_parent() {
-        let alone = Catalog::new(
-            vec![row(&["python"], python_grammar(), RunsCode::No)],
-            Vec::new(),
-        );
+        let alone = Catalog::new(vec![row(&["python"], python_grammar(), RunsCode::No)]);
         assert_eq!(
             classify_simple(&alone, &cmd(&["python", "-c", "x"])),
             SimpleClass::Covered { row: 0 }
@@ -689,7 +683,7 @@ mod tests {
                 1,
             ),
         ] {
-            let cat = Catalog::new(rows, Vec::new());
+            let cat = Catalog::new(rows);
             assert!(matches!(
                 classify_simple(&cat, &cmd(&["python", "-c", "x"])),
                 SimpleClass::Unknown(UnknownKind::RunsCode, _)
@@ -699,13 +693,10 @@ mod tests {
                 SimpleClass::Covered { row: parent }
             );
         }
-        let cat = Catalog::new(
-            vec![
-                row(&["python"], python_grammar(), RunsCode::No),
-                row(&["python", "-c"], no_args(), RunsCode::Yes),
-            ],
-            Vec::new(),
-        );
+        let cat = Catalog::new(vec![
+            row(&["python"], python_grammar(), RunsCode::No),
+            row(&["python", "-c"], no_args(), RunsCode::Yes),
+        ]);
         assert_eq!(
             classify_simple(&cat, &cmd(&["python", "-c", "x"])),
             unknown(UnknownKind::RunsCode, 0),
@@ -715,13 +706,10 @@ mod tests {
 
     #[test]
     fn a_child_that_does_not_run_code_leaves_its_parent_covering() {
-        let cat = Catalog::new(
-            vec![
-                row(&["python"], python_grammar(), RunsCode::No),
-                row(&["python", "-c"], no_args(), RunsCode::No),
-            ],
-            Vec::new(),
-        );
+        let cat = Catalog::new(vec![
+            row(&["python"], python_grammar(), RunsCode::No),
+            row(&["python", "-c"], no_args(), RunsCode::No),
+        ]);
         assert_eq!(
             classify_simple(&cat, &cmd(&["python", "-c", "x"])),
             SimpleClass::Covered { row: 0 }
@@ -747,7 +735,7 @@ mod tests {
     }
 
     #[test]
-    fn globals_are_not_used() {
+    fn words_between_key_segments_are_not_skipped() {
         assert_eq!(
             classify_simple(&catalog(), &cmd(&["git", "-C", "x", "status"])),
             unknown(UnknownKind::UnknownOption, 1)
@@ -756,13 +744,10 @@ mod tests {
 
     #[test]
     fn duplicate_rows_second_covers() {
-        let cat = Catalog::new(
-            vec![
-                row(&["ls"], no_args(), RunsCode::No),
-                row(&["ls"], ls_grammar(), RunsCode::No),
-            ],
-            Vec::new(),
-        );
+        let cat = Catalog::new(vec![
+            row(&["ls"], no_args(), RunsCode::No),
+            row(&["ls"], ls_grammar(), RunsCode::No),
+        ]);
         assert_eq!(
             classify_simple(&cat, &cmd(&["ls", "-la"])),
             SimpleClass::Covered { row: 1 }

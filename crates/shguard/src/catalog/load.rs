@@ -718,7 +718,7 @@ pub(crate) fn load_files_split(
         rows.push(row);
     }
     let without_code_rows = any_warned.then(|| Loaded {
-        catalog: Catalog::new(unwarned, Vec::new()),
+        catalog: Catalog::new(unwarned),
         rules: rules.clone(),
         rule_ids: rule_ids.clone(),
         rule_reasons: rule_reasons.clone(),
@@ -726,7 +726,7 @@ pub(crate) fn load_files_split(
     });
     let checked = Checked {
         loaded: Loaded {
-            catalog: Catalog::new(rows, Vec::new()),
+            catalog: Catalog::new(rows),
             rules,
             rule_ids,
             rule_reasons,

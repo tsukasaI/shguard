@@ -1350,7 +1350,7 @@ fn valid_catalog_equals_hand_built() {
         Cwd::Keeps,
     )
     .unwrap();
-    assert_eq!(l.catalog, Catalog::new(vec![ls, cd, rm, sh, sh_c], vec![]));
+    assert_eq!(l.catalog, Catalog::new(vec![ls, cd, rm, sh, sh_c]));
     let expected = Rule::new(
         RuleId(0),
         Scope::PipeInto,
