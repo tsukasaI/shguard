@@ -17,14 +17,11 @@ use crate::catalog::{
     Checked, Failed, LoadError, LoadWarning, Loaded, Origin, Source, parse_config,
 };
 
-/// What the hook runs with.
 #[derive(Debug)]
 pub struct Settings {
-    /// What an Ask becomes.
     pub ask_outcome: AskOutcome,
     /// Where to append one JSON line per decision, if anywhere.
     pub decision_log: Option<PathBuf>,
-    /// The merged catalog and rules.
     pub loaded: Loaded,
     /// The embedded rows and rules alone, kept only when the config adds a
     /// `[[row]]`: without one, `loaded` already is the embedded catalog as far
@@ -41,7 +38,6 @@ pub struct Settings {
     pub sandbox: Option<StrictHeads>,
 }
 
-/// Where the config file is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Location {
     /// No place to look: `HOME` is unset or empty and `SHGUARD_CONFIG` is
@@ -56,8 +52,7 @@ pub enum Location {
     Relative(PathBuf),
 }
 
-/// Picks the config path from the two environment variables. An empty value
-/// counts as unset.
+/// An empty value counts as unset.
 #[must_use]
 pub fn locate(shguard_config: Option<OsString>, home: Option<OsString>) -> Location {
     if let Some(p) = shguard_config.filter(|p| !p.is_empty()) {
@@ -79,13 +74,7 @@ pub fn locate(shguard_config: Option<OsString>, home: Option<OsString>) -> Locat
     }
 }
 
-/// Builds the settings from the embedded catalog and the config file's name
-/// and text, if there is one.
-///
-/// # Errors
-///
-/// A [`Failed`] with every [`LoadError`](crate::catalog::LoadError) found in the embedded files and the
-/// config, and the warnings found beside them.
+/// `config` is the config file's name and its text, in that order.
 pub fn settings(embedded: &[Source<'_>], config: Option<(&str, &str)>) -> Result<Settings, Failed> {
     let mut errs = Vec::new();
     let mut files = parse_sources(embedded, &mut errs);

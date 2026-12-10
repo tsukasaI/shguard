@@ -1,6 +1,5 @@
 use super::{Origin, Source};
 
-/// The embedded default catalog.
 pub const EMBEDDED: &[Source<'static>] = &[
     Source {
         origin: Origin::Embedded,

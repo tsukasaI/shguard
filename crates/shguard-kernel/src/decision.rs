@@ -6,15 +6,11 @@
 #[cfg(creusot)]
 use creusot_std::prelude::{Clone, PartialEq, *};
 
-/// The hook's answer for a command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum Decision {
-    /// Run the command without asking.
     Allow,
-    /// Ask the user before running the command.
     Ask,
-    /// Refuse to run the command.
     Block,
 }
 

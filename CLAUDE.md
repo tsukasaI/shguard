@@ -63,10 +63,8 @@ The proof-shape ADR (confirmed Creusot 0.14 spellings) is `spikes/README.md`.
 
 Recorded exceptions to `~/.claude/coding-guidelines/languages/rust.md`: the
 workspace split (the kernel needs zero deps besides `creusot-std` to be
-verifiable); the nightly Creusot toolchain, confined to its own CI job
-(production stays on stable); and `missing_docs` (#1007) and
-`clippy::missing_errors_doc` stay on at `warn` although `rust.md` turns
-them off.
+verifiable) and the nightly Creusot toolchain, confined to its own CI job
+(production stays on stable).
 
 ## Rust style
 
@@ -137,7 +135,7 @@ singletons, newtypes and enums instead of flag structs.
     because the item is parsed before the cfg is applied.
 - Lint policy (#1007): only this crate has
   `#![expect(clippy::indexing_slicing, reason = "bounds proved by Creusot")]`;
-  every other lint, `missing_docs` included, stays on.
+  every other lint stays on.
 - `verif/` and `.why3find/` are generated and gitignored (#1005): their spans
   depend on the checkout path and leak the home directory. Every gate proves
   from source with `--span-mode relative`; the proof must pass before merge.

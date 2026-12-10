@@ -32,11 +32,11 @@ pub(super) struct SandboxDto {
     pub(super) strict_heads: Vec<String>,
 }
 
-/// What an Ask becomes when the hook answers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AskOutcome {
-    /// Refuse it. The default, since an autonomous session cannot answer.
+    /// Refuse the command an Ask is about. The default, since an autonomous
+    /// session cannot answer.
     #[default]
     Deny,
     /// Let Claude Code ask the user.

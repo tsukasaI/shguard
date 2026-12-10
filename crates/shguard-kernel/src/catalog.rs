@@ -55,7 +55,6 @@ impl ShortName {
         }
     }
 
-    /// The name's byte.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result == self.byte))]
     #[must_use]
@@ -116,7 +115,6 @@ impl LongName {
         Some(LongName { bytes })
     }
 
-    /// The name's bytes.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result@ == self.bytes@))]
     #[must_use]
@@ -146,7 +144,6 @@ pub enum OptName {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum OptValue {
-    /// A flag: no value.
     Flag,
     /// The option consumes a value with this role: inline (`--lines=5`,
     /// `-n5`) or, failing that, the next word.
@@ -169,17 +166,14 @@ pub enum PlusWords {
     Operand,
 }
 
-/// Whether a command runs other code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum RunsCode {
     /// The command runs other code (`env`, `xargs`, `sh -c`).
     Yes,
-    /// The command does not run other code.
     No,
 }
 
-/// How a command relates to the working directory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum Cwd {
@@ -192,11 +186,9 @@ pub enum Cwd {
     /// read, so every row under a `Sensitive` row must be `Sensitive` too;
     /// the catalog loader enforces that, the kernel does not.
     Sensitive,
-    /// The command leaves the working directory alone.
     Keeps,
 }
 
-/// Whether options may follow operands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum Order {
@@ -207,17 +199,13 @@ pub enum Order {
     Strict,
 }
 
-/// What `--` does in a grammar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum DashDash {
-    /// `--` ends option parsing.
     Ends,
-    /// `--` is an ordinary word.
     Literal,
 }
 
-/// One option of a grammar.
 #[derive(Clone, Debug)]
 #[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub struct Opt {
@@ -226,7 +214,6 @@ pub struct Opt {
 }
 
 impl Opt {
-    /// Builds an option.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result.name == name && result.value == value))]
     #[must_use]
@@ -234,7 +221,6 @@ impl Opt {
         Opt { name, value }
     }
 
-    /// The option's name.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(*result == self.name))]
     #[must_use]
@@ -242,7 +228,6 @@ impl Opt {
         &self.name
     }
 
-    /// Whether the option takes a value.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result == self.value))]
     #[must_use]
@@ -251,7 +236,6 @@ impl Opt {
     }
 }
 
-/// How to read the argv of a command.
 #[derive(Clone, Debug)]
 #[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub struct Grammar {
@@ -264,8 +248,6 @@ pub struct Grammar {
 }
 
 impl Grammar {
-    /// Builds a grammar.
-    ///
     /// - `rest`: the role of every operand after `positionals`; `None` means
     ///   there are none.
     /// - `plus`: how a `+word` is read where options are still read, and after
@@ -301,7 +283,6 @@ impl Grammar {
         }
     }
 
-    /// The options.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result@ == self.opts@))]
     #[must_use]
@@ -392,7 +373,6 @@ impl Row {
         }
     }
 
-    /// The grammar of the command's own argv.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(*result == self.grammar))]
     #[must_use]
@@ -400,7 +380,6 @@ impl Row {
         &self.grammar
     }
 
-    /// Whether the command runs other code: [`RunsCode::Yes`] when it does.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(match result {
         RunsCode::Yes => self.runs_code,
@@ -415,7 +394,6 @@ impl Row {
         }
     }
 
-    /// How the command relates to the working directory.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(match result {
         Cwd::Changes => self.changes_cwd,
@@ -474,7 +452,6 @@ impl Global {
     }
 }
 
-/// The rows and global grammars.
 #[derive(Clone, Debug)]
 #[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub struct Catalog {
@@ -483,8 +460,7 @@ pub struct Catalog {
 }
 
 impl Catalog {
-    /// Builds a catalog. Key uniqueness is the loader's job, not the
-    /// kernel's.
+    /// Key uniqueness is the loader's job, not the kernel's.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result.rows@ == rows@ && result.globals@ == globals@))]
     #[must_use]

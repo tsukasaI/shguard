@@ -22,13 +22,11 @@ pub const LINE_CAP: usize = 2 * 1024 * 1024;
 
 /// How many classes the report lists unless told otherwise.
 pub const DEFAULT_LIMIT: usize = 20;
-/// How many distinct commands are listed under a class.
 pub const COMMANDS_PER_CLASS: usize = 5;
 
 /// Whether the report may print command text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommandText {
-    /// Counts only.
     Hide,
     /// Also the most frequent distinct commands of each listed class. Opt-in:
     /// the tally holds every distinct command in memory.
@@ -43,11 +41,6 @@ pub struct Tally {
     total: u64,
 }
 
-/// Reads `log` to its end and counts each line.
-///
-/// # Errors
-///
-/// The I/O error of a read.
 pub fn tally(log: impl BufRead, text: CommandText) -> io::Result<Tally> {
     tally_capped(log, text, LINE_CAP)
 }
@@ -137,10 +130,6 @@ fn display_command(command: &str) -> String {
 
 impl Tally {
     /// Writes the report: at most `limit` classes, then the total.
-    ///
-    /// # Errors
-    ///
-    /// The I/O error of a write.
     pub fn write_to(&self, limit: usize, out: &mut impl Write) -> io::Result<()> {
         for (class, count) in ranked(&self.classes).into_iter().take(limit) {
             writeln!(out, "{count}\t{class}")?;

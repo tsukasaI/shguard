@@ -759,7 +759,6 @@ impl Invariant for Allowed {
 /// The kernel's answer for a script. Every arm owns the script (#1006).
 #[cfg_attr(not(creusot), derive(Debug))]
 pub enum Verdict {
-    /// Run without asking.
     Allow(Allowed),
     /// Ask the user first: the script and the first Ask-level reason.
     Ask(Script, Reason),

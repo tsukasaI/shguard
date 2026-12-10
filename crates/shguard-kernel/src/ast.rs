@@ -7,24 +7,20 @@ use creusot_std::prelude::{Clone, PartialEq, *};
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum Opaque {
-    /// A variable reference; holds the variable name.
     Var(Vec<u8>),
     /// A leading `~` (home directory).
     Tilde,
 }
 
-/// One piece of a word.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum Part {
-    /// Literal bytes. May be empty, since `''` is a word.
+    /// May be empty, since `''` is a word.
     Lit(Vec<u8>),
     /// Something the shell expands at run time.
     Opaque(Opaque),
 }
 
-/// A shell word: one or more parts.
-///
 /// A `Word` is exactly one argv word after expansion (#1036). The kernel
 /// relies on this without checking it; it is an obligation on the parser
 /// that builds the AST:
@@ -68,7 +64,6 @@ impl Word {
         }
     }
 
-    /// Builds a word from its first part and the rest.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result.parts@ == Seq::singleton(first).concat(rest@)))]
     #[must_use]
@@ -78,7 +73,6 @@ impl Word {
         Word { parts }
     }
 
-    /// The parts of the word.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result@ == self.parts@))]
     #[must_use]
@@ -141,8 +135,6 @@ impl Simple {
         }
     }
 
-    /// Builds a simple command from its first word, the other words and the
-    /// redirects.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(
         result.words@ == Seq::singleton(first).concat(rest@) && result.redirs@ == redirs@
@@ -162,7 +154,6 @@ impl Simple {
         &self.words
     }
 
-    /// The redirects.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result@ == self.redirs@))]
     #[must_use]
@@ -208,7 +199,6 @@ impl Pipeline {
         }
     }
 
-    /// Builds a pipeline from its first command and the rest.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result.cmds@ == Seq::singleton(first).concat(rest@)))]
     #[must_use]
@@ -218,7 +208,6 @@ impl Pipeline {
         Pipeline { cmds }
     }
 
-    /// The commands.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result@ == self.cmds@))]
     #[must_use]
@@ -227,7 +216,6 @@ impl Pipeline {
     }
 }
 
-/// The operator between two pipelines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum Connector {
@@ -237,7 +225,6 @@ pub enum Connector {
     Or,
 }
 
-/// An operator and the pipeline on its right.
 #[derive(Clone, Debug)]
 #[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub struct Link {
@@ -246,7 +233,6 @@ pub struct Link {
 }
 
 impl Link {
-    /// Builds a link.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result.op == op && result.rhs == rhs))]
     #[must_use]
@@ -254,7 +240,6 @@ impl Link {
         Link { op, rhs }
     }
 
-    /// The operator.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result == self.op))]
     #[must_use]
@@ -262,7 +247,6 @@ impl Link {
         self.op
     }
 
-    /// The pipeline on the right of the operator.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(*result == self.rhs))]
     #[must_use]
@@ -280,7 +264,6 @@ pub struct AndOr {
 }
 
 impl AndOr {
-    /// Builds an and-or list.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result.first == first && result.rest@ == rest@))]
     #[must_use]
@@ -288,7 +271,6 @@ impl AndOr {
         AndOr { first, rest }
     }
 
-    /// The leading pipeline.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(*result == self.first))]
     #[must_use]
@@ -296,7 +278,6 @@ impl AndOr {
         &self.first
     }
 
-    /// The links after the first pipeline.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result@ == self.rest@))]
     #[must_use]
@@ -314,7 +295,6 @@ pub struct Script {
 }
 
 impl Script {
-    /// Builds a script.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result.items@ == items@))]
     #[must_use]
@@ -322,7 +302,6 @@ impl Script {
         Script { items }
     }
 
-    /// The and-or lists.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result@ == self.items@))]
     #[must_use]

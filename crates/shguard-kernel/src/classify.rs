@@ -155,7 +155,6 @@ impl Invariant for Witness {
 }
 
 impl Witness {
-    /// The certified script.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(*result == self.script))]
     #[must_use]
@@ -164,21 +163,17 @@ impl Witness {
     }
 }
 
-/// The result of [`classify_script`].
 #[cfg_attr(not(creusot), derive(Debug))]
 pub enum Classified {
-    /// Every simple command is covered.
     Covered(Witness),
     /// The script, unchanged, and why its first uncovered command is not
     /// covered.
     Uncovered(Script, Reason),
 }
 
-/// The result of [`classify_simple`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum SimpleClass {
-    /// The row with this index covers the command.
     Covered {
         /// Index into the catalog's rows.
         row: usize,

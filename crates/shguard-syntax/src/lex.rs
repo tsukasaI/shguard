@@ -89,52 +89,39 @@ pub(crate) enum Token {
     Op(Op),
 }
 
-/// The construct that put the input outside the subset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum UnsupportedKind {
-    /// More than 64 KiB of input.
     #[error("input longer than 64 KiB")]
     InputTooLarge,
     /// A control byte other than tab or newline (CR and NUL included).
     #[error("control byte")]
     ControlByte,
-    /// A `'` with no closing `'`.
     #[error("unterminated single quote")]
     UnterminatedSingleQuote,
-    /// A `"` with no closing `"`.
     #[error("unterminated double quote")]
     UnterminatedDoubleQuote,
-    /// A lone `&` (background job).
     #[error("`&` (background)")]
     BackgroundAmpersand,
-    /// `|&`
     #[error("`|&`")]
     PipeAmpersand,
-    /// `;;`
     #[error("`;;`")]
     DoubleSemicolon,
-    /// `;&`
     #[error("`;&`")]
     SemicolonAmpersand,
-    /// `(` or `)`
     #[error("parenthesis")]
     Parenthesis,
     /// `<` in any form: input redirect, heredoc, here-string, `<(`.
     #[error("input redirect")]
     InputRedirect,
-    /// `>>`
     #[error("`>>`")]
     AppendRedirect,
-    /// `>|`
     #[error("`>|`")]
     ClobberRedirect,
     /// `&>` or `&>>`
     #[error("`&>`")]
     AmpersandRedirect,
-    /// `>(`
     #[error("output process substitution")]
     ProcessSubstitution,
-    /// An unquoted `{` or `}`.
     #[error("unquoted brace")]
     Brace,
     /// An unquoted `*`, `?` or `[`.
@@ -151,7 +138,6 @@ pub enum UnsupportedKind {
     /// of `cmd`.
     #[error("word starting with an unquoted `=`")]
     LeadingEquals,
-    /// An unquoted `$` in any form.
     #[error("unquoted `$`")]
     UnquotedDollar,
     /// A backquote outside single quotes.
@@ -182,7 +168,6 @@ pub enum UnsupportedKind {
     /// A backslash followed by a newline.
     #[error("line continuation")]
     LineContinuation,
-    /// A backslash as the last byte of the input.
     #[error("backslash at end of input")]
     BackslashAtEnd,
     /// A leading `~` followed by something other than the end of the word
@@ -192,27 +177,25 @@ pub enum UnsupportedKind {
     /// An unquoted `~` after `=` or `:` in an assignment-shaped word.
     #[error("tilde in an assignment-shaped word")]
     TildeAssignment,
-    /// A multi-digit descriptor before `>`.
     #[error("multi-digit file descriptor")]
     MultiDigitFd,
-    /// A `>&` operand that is not a single digit followed by a token end.
+    /// Also a digit with more text after it (`>&1x`).
     #[error("`>&` operand other than one digit")]
     DupOperand,
     /// A well-formed `>&D` or `>/dev/null` redirect that is not one of the
     /// four the subset accepts.
     #[error("redirect other than 2>&1, >&2, >/dev/null or 2>/dev/null")]
     RedirectDescriptor,
-    /// A `>` target other than `/dev/null`.
     #[error("redirect target other than /dev/null")]
     RedirectTarget,
-    /// A `;` where a command must start. Reported by the parser.
+    /// Reported by the parser.
     #[error("`;` where a command must start")]
     LeadingSeparator,
     /// A `|`, `&&` or `||` where a command must start, or the end of the
     /// input right after one. Reported by the parser.
     #[error("missing command")]
     MissingCommand,
-    /// A command with redirects but no word. Reported by the parser.
+    /// Reported by the parser.
     #[error("redirect without a command")]
     RedirectOnly,
     /// An assignment-shaped first word. Reported by the parser.
@@ -222,7 +205,7 @@ pub enum UnsupportedKind {
     /// the parser.
     #[error("reserved word")]
     ReservedWord,
-    /// More than 4096 words in the script. Reported by the parser.
+    /// Counted over the whole script. Reported by the parser.
     #[error("more than 4096 words")]
     TooManyWords,
 }
@@ -232,7 +215,6 @@ pub enum UnsupportedKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("unsupported at byte {offset}: {kind}")]
 pub struct Unsupported {
-    /// What was found.
     pub kind: UnsupportedKind,
     /// Byte index in the input where the construct starts. For a redirect it
     /// is the start of the whole redirect, descriptor included.

@@ -10,7 +10,6 @@ use crate::rule::RuleId;
 #[cfg(creusot)]
 use creusot_std::prelude::{Clone, PartialEq, *};
 
-/// Where a command or word sits in a script.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub struct Addr {
@@ -24,27 +23,22 @@ pub struct Addr {
     pub word: Option<usize>,
 }
 
-/// Why a command is Unknown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum UnknownKind {
-    /// No catalog row matches the command.
     NoRow,
     /// The command name is not a literal.
     OpaqueCommandName,
-    /// An option the row's grammar does not list.
     UnknownOption,
     /// A word in option position that is not a literal and whose known prefix
     /// is empty or starts with `-`.
     OpaqueOption,
-    /// An option that takes a value has none.
     MissingValue,
     /// A flag (an option without a value) is given one: `--force=1`.
     FlagGivenValue,
     /// A `--` in option position, for a grammar where `--` does not end
     /// options.
     DashDashNotAllowed,
-    /// An operand beyond what the grammar allows.
     ExtraOperand,
     /// For a grammar without `permute`, a word after the first operand that
     /// the real tool might still read as an option.
@@ -54,9 +48,7 @@ pub enum UnknownKind {
     ///
     /// [`PlusWords::Reject`]: crate::catalog::PlusWords::Reject
     PlusWord,
-    /// A position whose role is code.
     CodeRole,
-    /// The row marks the command as running other code.
     RunsCode,
     /// The matching row with the longest key is a parent row (one whose
     /// key another row extends) and the command has an operand there:
@@ -82,13 +74,10 @@ pub enum UnknownKind {
     SensitiveAfterCd,
 }
 
-/// Why a verdict is not Allow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum Reason {
-    /// The command is not covered by the catalog.
     Unknown(UnknownKind, Addr),
-    /// A rule hit.
     Rule(RuleId, Addr),
 }
 

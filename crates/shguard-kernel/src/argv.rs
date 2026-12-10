@@ -14,26 +14,20 @@ use creusot_std::prelude::{Clone, PartialEq, *};
 
 // Public because Creusot refuses to unfold an open logic function that
 // mentions a less visible item.
-/// The option marker.
 pub const DASH: u8 = b'-';
-/// The separator between a long option and its inline value.
 pub const EQ: u8 = b'=';
 /// The marker of a `+word` (vim's `+cmd`).
 pub const PLUS: u8 = b'+';
 
-/// Where the walk over the words is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum Phase {
-    /// Options are still read.
     Options,
     /// Options ended at an operand (a grammar without `permute`).
     AfterOperand,
-    /// Options ended at `--`.
     AfterDashDash,
 }
 
-/// What one argument word is in a successful parse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum Slot {
@@ -45,9 +39,7 @@ pub enum Slot {
     Opts(Option<(Role, usize)>),
     /// The value of the option on the previous word (`5` in `-n 5`).
     OptValue(Role),
-    /// An operand, with the role the grammar gives it.
     Operand(Role),
-    /// The `--` that ends options.
     DashDash,
 }
 
@@ -77,7 +69,6 @@ impl Parse {
     }
 }
 
-/// The result of [`parse_argv`].
 #[derive(Clone, Debug)]
 #[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[expect(
@@ -85,7 +76,6 @@ impl Parse {
     reason = "`Result` alone would shadow `std::result::Result`"
 )]
 pub enum ArgvResult {
-    /// Every word was read.
     Parsed(Parse),
     /// The grammar does not cover the argv; the index is the (absolute) word
     /// at which the first problem sits.
@@ -96,7 +86,6 @@ pub enum ArgvResult {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum Tail {
-    /// The last option is a flag.
     Done,
     /// The last option takes a value of this role, given inline. The offset is
     /// the index in the word's known bytes where the value starts.

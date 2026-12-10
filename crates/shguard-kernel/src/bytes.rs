@@ -6,17 +6,12 @@ use creusot_std::prelude::*;
 
 // Public because Creusot refuses to unfold an open logic function that
 // mentions a less visible item.
-/// The path separator.
 pub const SLASH: u8 = b'/';
-/// The current-directory segment.
 pub const DOT: u8 = b'.';
-/// The first ASCII uppercase letter.
 pub const UPPER_A: u8 = b'A';
-/// The last ASCII uppercase letter.
 pub const UPPER_Z: u8 = b'Z';
 /// The distance from an ASCII uppercase letter to its lowercase letter.
 pub const CASE_GAP: u8 = b'a' - b'A';
-/// The smallest byte that is not ASCII.
 pub const NON_ASCII: u8 = 0x80;
 
 #[cfg(creusot)]
@@ -77,7 +72,6 @@ pub fn fold_ascii(v: &mut [u8]) {
     proof_assert! { lemma_fold_index(*old); v@.ext_eq(fold_l(*old)) };
 }
 
-/// Byte-wise equality.
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == (a@ == b@)))]
 #[must_use]
@@ -104,8 +98,6 @@ pub fn bytes_eq(a: &[u8], b: &[u8]) -> bool {
     true
 }
 
-/// `prefix` is a prefix of `s`.
-///
 /// This is a byte prefix, not a path-component prefix: `/etc` matches
 /// `/etcfoo`. That is safe only for rules that can raise a decision; any rule
 /// that scopes an Allow needs a component-boundary check as well.
