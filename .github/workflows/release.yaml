@@ -48,9 +48,7 @@ jobs:
             || { echo "tag ${GITHUB_REF_NAME} != crate version ${version}"; exit 1; }
       - name: CHANGELOG has a section for the version
         run: grep -qF -- "## ${GITHUB_REF_NAME#v} " CHANGELOG.md
-      - run: cargo fmt --all -- --check
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo test --locked --workspace
+      # Not left to `verify`: an advisory or a yank can appear after its run.
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check
@@ -154,7 +152,7 @@ jobs:
                 test "${SECONDS}" -lt "${run_deadline}" \
                   || { echo "::error::verify's push run did not finish within 120 minutes of this step starting; re-run this job once that run has succeeded"; exit 1; }
                 ;;
-              *) echo "::error::verify push run on main is ${state}; re-run that verify run (gh run rerun <id>), then re-run this job"; exit 1 ;;
+              *) echo "::error::verify push run on main is ${state}; read its log: if the failure was transient, re-run it (gh run rerun <id>), then this job; otherwise fix main and tag the fixed commit"; exit 1 ;;
             esac
             failures=0
             sleep 30
