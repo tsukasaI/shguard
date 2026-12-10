@@ -2,13 +2,37 @@ use shguard_kernel::catalog::OptName;
 
 use super::spelling::{names_of, overlaps, spelling};
 
-// `env` and `pwsh` stay here, not in `WRAPPERS` or `INTERPRETERS`: the
-// `[sandbox]` mode relaxes those two groups, and the strict test never sees
-// the words in the string `env -S` or `pwsh -c` runs.
+// `env`, `genv`, `pwsh`, `pwsh-lts` and `pwsh-preview` stay here, not in
+// `WRAPPERS` or `INTERPRETERS`: the `[sandbox]` mode relaxes those two groups,
+// and the strict test never sees the words in the string `env -S` or
+// `pwsh -c` runs.
 const EVALUATORS_AND_SHELLS: &[&[u8]] = &[
-    b"eval", b"source", b".", b"exec", b"command", b"builtin", b"bash", b"sh", b"zsh", b"su",
-    b"dash", b"ksh", b"fish", b"csh", b"tcsh", b"mksh", b"ash", b"yash", b"nu", b"elvish",
-    b"xonsh", b"pwsh", b"env",
+    b"eval",
+    b"source",
+    b".",
+    b"exec",
+    b"command",
+    b"builtin",
+    b"bash",
+    b"sh",
+    b"zsh",
+    b"su",
+    b"dash",
+    b"ksh",
+    b"fish",
+    b"csh",
+    b"tcsh",
+    b"mksh",
+    b"ash",
+    b"yash",
+    b"nu",
+    b"elvish",
+    b"xonsh",
+    b"pwsh",
+    b"pwsh-lts",
+    b"pwsh-preview",
+    b"env",
+    b"genv",
 ];
 
 // Single-dash long options (`-exec`, #1039). Never relaxed: `-delete` and
@@ -67,7 +91,6 @@ const WRAPPERS: &[&[u8]] = &[
     b"gtimeout",
     b"nice",
     b"gnice",
-    b"genv",
     b"strace",
     b"stdbuf",
     b"setsid",
@@ -94,8 +117,6 @@ const INTERPRETERS: &[&[u8]] = &[
     b"ipython",
     b"luajit",
     b"tclsh",
-    b"pwsh-preview",
-    b"pwsh-lts",
     b"python2",
     b"jruby",
     b"truffleruby",
@@ -122,7 +143,8 @@ const INTERPRETERS: &[&[u8]] = &[
     b"nawk",
 ];
 
-// Changes what later commands do.
+// Changes what later commands do. Never relaxed: the strict test never sees
+// the words in its string (`trap 'doas ls' EXIT`).
 const TRAP: &[&[u8]] = &[b"trap"];
 
 // Never relaxed: they would defeat `SensitiveAfterCd` and `PathAfterCd` for
@@ -152,6 +174,7 @@ pub(crate) const NEVER_RELAXED_HEADS: &[&[&[u8]]] = &[
     LAUNCH_SERVICES,
     COMMAND_STRING_RUNNERS,
     CWD_BUILTINS,
+    TRAP,
 ];
 
 const VERSIONED_INTERPRETERS: &[&[u8]] = &[

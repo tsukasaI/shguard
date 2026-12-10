@@ -63,6 +63,7 @@ const RELAXED_ALLOW: &[&str] = &[
     "make opener",
     "timeout 5 make shortcut",
     "make automate",
+    "timeout 5 make traps",
 ];
 
 const SAME: &[(&str, &str)] = &[
@@ -198,6 +199,24 @@ const SAME: &[(&str, &str)] = &[
     ("timeout 5 hyperfine 'doas ls'", "ask"),
     ("nice entr -s 'doas ls'", "ask"),
     ("timeout 5 osascript -e 'return 1'", "ask"),
+    ("genv -S 'sudo ls'", "ask"),
+    ("genv -S 'bash -c ls'", "ask"),
+    ("genv ls", "ask"),
+    ("GENV ls", "ask"),
+    ("/opt/homebrew/bin/genv ls", "ask"),
+    ("timeout 5 genv -S 'doas ls'", "ask"),
+    ("trap 'sudo ls' EXIT", "ask"),
+    ("trap 'doas ls' INT TERM", "ask"),
+    ("trap - EXIT", "ask"),
+    ("TRAP 'sudo ls' EXIT", "ask"),
+    ("t''rap 'sudo ls' EXIT", "ask"),
+    ("ls && trap 'sudo ls' EXIT", "ask"),
+    ("make trap", "ask"),
+    ("pwsh-lts -c 'doas ls'", "ask"),
+    ("timeout 5 pwsh-lts -c 'doas ls'", "ask"),
+    ("timeout 5 pwsh-preview -c 'doas ls'", "ask"),
+    ("timeout 5 PWSH-LTS -c 'doas ls'", "ask"),
+    ("timeout 5 pwsh -c 'doas ls'", "ask"),
     ("semgrep scan", "ask"),
     ("sgdisk -p x", "ask"),
     ("./entrypoint.sh", "ask"),
@@ -406,6 +425,10 @@ fn strict_heads_in_effect_are_the_config_the_never_relaxed_and_the_block_heads()
         "open",
         "shortcuts",
         "automator",
+        "genv",
+        "trap",
+        "pwsh-lts",
+        "pwsh-preview",
     ] {
         assert!(heads.iter().any(|x| x == h), "{h} in {heads:?}");
     }
