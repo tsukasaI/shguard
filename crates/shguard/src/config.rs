@@ -124,7 +124,12 @@ fn canonical_head(word: &[u8]) -> Vec<u8> {
 /// if the kernel rejects a head, which the canonical form rules out.
 fn strict_heads(configured: Vec<Vec<u8>>, loaded: &Loaded) -> Option<StrictHeads> {
     let mut heads = configured;
-    heads.extend(NEVER_RELAXED_HEADS.iter().map(|h| h.to_vec()));
+    heads.extend(
+        NEVER_RELAXED_HEADS
+            .iter()
+            .flat_map(|group| group.iter())
+            .map(|h| h.to_vec()),
+    );
     for rule in &loaded.rules {
         if rule.decision() == Decision::Block
             && let Some(first) = rule.key().first()
