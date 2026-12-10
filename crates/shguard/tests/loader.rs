@@ -431,6 +431,7 @@ fn denylisted_head() {
         "Sg",
         "hyperfine",
         "entr",
+        "nix-shell",
         "open",
         "shortcuts",
         "automator",

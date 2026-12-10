@@ -64,6 +64,8 @@ const RELAXED_ALLOW: &[&str] = &[
     "timeout 5 make shortcut",
     "make automate",
     "timeout 5 make traps",
+    "npx prettier --check src",
+    "timeout 5 make nix-shells",
 ];
 
 const SAME: &[(&str, &str)] = &[
@@ -217,6 +219,18 @@ const SAME: &[(&str, &str)] = &[
     ("timeout 5 pwsh-preview -c 'doas ls'", "ask"),
     ("timeout 5 PWSH-LTS -c 'doas ls'", "ask"),
     ("timeout 5 pwsh -c 'doas ls'", "ask"),
+    ("nix-shell --run 'rm -rf /'", "ask"),
+    ("nix-shell -p jq --command 'doas ls'", "ask"),
+    ("nix-shell", "ask"),
+    ("NIX-SHELL --run 'doas ls'", "ask"),
+    (
+        "/nix/var/nix/profiles/default/bin/nix-shell --run ls",
+        "ask",
+    ),
+    ("nix''-shell --run 'doas ls'", "ask"),
+    ("timeout 5 nix-shell --run 'doas ls'", "ask"),
+    ("ls | nix-shell --run 'doas ls'", "ask"),
+    ("make nix-shell", "ask"),
     ("semgrep scan", "ask"),
     ("sgdisk -p x", "ask"),
     ("./entrypoint.sh", "ask"),
@@ -429,6 +443,7 @@ fn strict_heads_in_effect_are_the_config_the_never_relaxed_and_the_block_heads()
         "trap",
         "pwsh-lts",
         "pwsh-preview",
+        "nix-shell",
     ] {
         assert!(heads.iter().any(|x| x == h), "{h} in {heads:?}");
     }
@@ -446,6 +461,21 @@ fn a_user_block_rule_head_becomes_strict() {
     assert_eq!(word(&s, "pnpm deploy", None), "ask");
     assert_eq!(word(&s, "pnpm install", None), "allow");
     assert_eq!(word(&s, "deploy x", None), "deny");
+}
+
+#[test]
+fn a_user_row_for_a_never_relaxed_head_allows_it_but_relaxes_nothing_beside_it() {
+    let with_row = |head: &str| {
+        load(&format!(
+            "{SANDBOX}[[row]]\nkey = [\"{head}\"]\nsource = \"https://example.com\"\n\
+             order = \"permute\"\ndashdash = \"ends\"\n"
+        ))
+    };
+    let strict = with_row("nix-shell");
+    assert_eq!(word(&strict, "nix-shell", None), "allow");
+    assert_eq!(word(&strict, "nix-shell && make test", None), "ask");
+    let other = with_row("deploy");
+    assert_eq!(word(&other, "deploy && make test", None), "allow");
 }
 
 #[test]

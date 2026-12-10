@@ -80,6 +80,11 @@
   heads above: a word whose basename equals one of them in any case
   (`make trap`) or a command name that starts with one turns the relaxation
   off for the whole line (#1388).
+- `nix-shell` is a never-relaxed head, so the `[sandbox]` mode no longer turns
+  `nix-shell --run 'doas ls'` into Allow. A plain `nix-shell` is Ask in this
+  mode too, and the same name rules apply as for the heads above. A user row
+  headed by `nix-shell` without `runs_code` now loads with the
+  code-running-head warning. `npx -c` stays relaxed (#1391).
 
 ## 0.15.0 - 2026-12-04
 

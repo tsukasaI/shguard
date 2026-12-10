@@ -56,11 +56,11 @@ or another service outside the sandbox (`open`, `shortcuts`, `automator`;
 #1374), heads that run their operand as another user (`su`, `sudo`,
 `doas`, `run0`, `pkexec`), and heads that run a command string (`watch`,
 `flock`, `parallel`, `sem`, `sg`, `hyperfine`, `entr`, `script`, `expect`,
-`osascript`, `env`, `genv`, `trap`, `pwsh`, `pwsh-lts`, `pwsh-preview`) are
-never relaxed. The never-relaxed
-list does not name every such program: `machinectl shell` and the D-Bus
-routes to systemd's transient units (`busctl`, `gdbus`, `dbus-send`), among
-others, are relaxed. The strict test reads literal words only, so a command reached
+`osascript`, `nix-shell`, `env`, `genv`, `trap`, `pwsh`, `pwsh-lts`,
+`pwsh-preview`) are never relaxed. The never-relaxed list does not name every
+such program: `machinectl shell`, the D-Bus routes to systemd's transient
+units (`busctl`, `gdbus`, `dbus-send`) and `npx -c` (#1391), among others, are
+relaxed. The strict test reads literal words only, so a command reached
 through a string, a script, an interpreter or an argv built at run time
 (`xargs`) is not seen and relies on the sandbox.
 
