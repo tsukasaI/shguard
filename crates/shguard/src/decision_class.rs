@@ -28,11 +28,8 @@ pub enum DecisionClass {
     Unknown(UnknownKind),
     /// A command outside the parsed subset, by the parser's kind.
     ParseRefusal(UnsupportedKind),
-    /// An empty command.
     EmptyCommand,
-    /// Hook input that is not the hook contract.
     MalformedInput,
-    /// The config or catalog failed to load.
     LoadError,
 }
 
@@ -177,7 +174,6 @@ fixed_classes!(
 );
 
 impl DecisionClass {
-    /// Every class this version can write.
     pub fn all() -> impl Iterator<Item = DecisionClass> {
         FIXED
             .iter()

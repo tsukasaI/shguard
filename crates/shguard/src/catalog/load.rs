@@ -336,28 +336,21 @@ fn code_option_hit(c: &CodeOptions, name: &OptName) -> Option<&'static str> {
 /// origin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
-    /// Compiled into the binary.
     Embedded,
     /// The user's config or a file given to `shguard check`.
     User,
 }
 
-/// One catalog file's name, origin and text.
 #[derive(Debug, Clone, Copy)]
 pub struct Source<'a> {
     /// The name used in error messages; display only.
     pub name: &'a str,
-    /// Where the file comes from.
     pub origin: Origin,
-    /// The TOML text.
     pub text: &'a str,
 }
 
-/// A loaded catalog: the kernel catalog, the rules, each rule's name and
-/// reason, and the hints.
 #[derive(Debug)]
 pub struct Loaded {
-    /// The catalog rows.
     pub catalog: Catalog,
     /// The rules, in load order.
     pub rules: Vec<Rule>,
@@ -375,7 +368,6 @@ pub struct Loaded {
 pub struct Hint {
     /// The command words the hint applies to (`["find"]`, `["git", "log"]`).
     pub key: Vec<Vec<u8>>,
-    /// The text.
     pub text: GuidanceText,
 }
 
@@ -385,11 +377,6 @@ pub struct Hint {
 pub struct GuidanceText(String);
 
 impl GuidanceText {
-    /// Checks `text` and wraps it.
-    ///
-    /// # Errors
-    ///
-    /// The reason `text` cannot be guidance text.
     pub fn new(text: String) -> Result<Self, &'static str> {
         match text_problem(&text) {
             Some(why) => Err(why),
@@ -397,7 +384,6 @@ impl GuidanceText {
         }
     }
 
-    /// The text.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
@@ -482,25 +468,15 @@ struct Entry {
     warned: bool,
 }
 
-/// A catalog that loaded, with the warnings found while loading it.
 #[derive(Debug)]
 pub struct Checked {
-    /// The loaded catalog.
     pub loaded: Loaded,
     /// What the loader found that does not stop the load, in file order.
     pub warnings: Vec<LoadWarning>,
 }
 
-/// Loads and checks catalog files, and returns the [`LoadWarning`]s beside
-/// the catalog.
-///
 /// A TOML or schema error stops that file only; the rows and rules of the
 /// other files are still merged and checked, and every error is returned.
-///
-/// # Errors
-///
-/// A [`Failed`] with every [`LoadError`] found, if there is at least one, and
-/// the [`LoadWarning`]s found beside them.
 pub fn load(sources: &[Source<'_>]) -> Result<Checked, Failed> {
     let mut errs = Vec::new();
     let files = parse_sources(sources, &mut errs);
@@ -563,8 +539,8 @@ const LEGACY_KEYS: &[&str] = &[
     "decision_log_path",
 ];
 
-/// Parses the user config. The rows and rules come back as a catalog file
-/// to be merged with the others.
+/// The rows and rules come back as a catalog file to be merged with the
+/// others.
 ///
 /// # Errors
 ///

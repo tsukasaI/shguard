@@ -66,7 +66,6 @@ pub fn heads_wf(hs: Seq<Vec<u8>>) -> bool {
     pearlite! { forall<i> 0 <= i && i < hs.len() ==> head_wf(hs[i]@) }
 }
 
-/// The heads of commands that are never relaxed.
 #[derive(Clone, Debug)]
 #[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub struct StrictHeads {
@@ -139,7 +138,6 @@ impl StrictHeads {
         }
     }
 
-    /// The heads.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(result@ == self.heads@))]
     #[must_use]
@@ -635,7 +633,6 @@ impl Invariant for Relaxed {
 }
 
 impl Relaxed {
-    /// The script.
     #[cfg_attr(creusot, check(terminates))]
     #[cfg_attr(creusot, ensures(*result == self.script))]
     #[must_use]

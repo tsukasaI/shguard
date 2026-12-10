@@ -49,9 +49,6 @@ fn is_reserved(bytes: &[u8]) -> bool {
     )
 }
 
-/// Parses `input` into the kernel AST, or reports a construct outside the
-/// subset.
-///
 /// # Errors
 ///
 /// Returns [`Unsupported`] with the byte offset of the offending token (the

@@ -60,12 +60,9 @@ enum Judged {
     Deny(String, DecisionClass),
 }
 
-/// A decision and the class of the path that produced it.
 #[derive(Debug)]
 pub struct Decided {
-    /// What the hook answers.
     pub response: Response,
-    /// Why the decision came out as it did.
     pub class: DecisionClass,
 }
 
@@ -73,9 +70,7 @@ pub struct Decided {
 /// (`None` when there is none, as for a non-Bash tool).
 #[derive(Debug)]
 pub struct Answered {
-    /// The Bash command, if the input had one.
     pub command: Option<String>,
-    /// The decision with its class, if there is one.
     pub decision: Option<Decided>,
 }
 
@@ -89,8 +84,6 @@ impl Answered {
     }
 }
 
-/// The Bash command of one stdin, if it had one, and the decision on it with
-/// its class.
 #[must_use]
 pub fn answer_classified(stdin: &[u8], settings: Result<&Settings, &[LoadError]>) -> Answered {
     let request = if stdin.len() > INPUT_CAP {

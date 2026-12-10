@@ -3,7 +3,6 @@
 
 use serde_json::{Value, json};
 
-/// What the hook input asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
     /// A tool other than Bash. The hook gives no decision for it.
@@ -56,16 +55,12 @@ pub fn parse_request(stdin: &[u8]) -> Request {
     Request::Command(command.to_owned(), choice)
 }
 
-/// What the hook tells Claude Code.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Response {
     /// No decision: Claude Code carries on as if no hook were installed.
     NoDecision,
-    /// Run without asking.
     Allow(String),
-    /// Ask the user.
     Ask(String),
-    /// Refuse.
     Deny(String),
 }
 

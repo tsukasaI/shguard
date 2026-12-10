@@ -20,7 +20,6 @@ use creusot_std::prelude::{Clone, PartialEq, *};
 )]
 pub struct RuleId(pub u32);
 
-/// What a rule applies to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum Scope {
@@ -30,11 +29,9 @@ pub enum Scope {
     PipeInto,
 }
 
-/// How a pattern is compared with a word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum PatKind {
-    /// The whole word equals the pattern.
     Exact,
     /// The word starts with the pattern, byte for byte (`/etc` also covers
     /// `/etcfoo`).
@@ -103,13 +100,11 @@ impl Pat {
     }
 }
 
-/// What a rule does when it hits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(creusot, derive(DeepModel))]
 pub enum Outcome {
     /// Raise the verdict to at least Ask.
     Ask,
-    /// Raise the verdict to Block.
     Block,
 }
 
@@ -164,7 +159,6 @@ impl OptAlts {
     }
 }
 
-/// A rule.
 #[derive(Clone, Debug)]
 #[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub struct Rule {
