@@ -464,6 +464,21 @@ fn a_user_block_rule_head_becomes_strict() {
 }
 
 #[test]
+fn a_user_row_for_a_never_relaxed_head_allows_it_but_relaxes_nothing_beside_it() {
+    let with_row = |head: &str| {
+        load(&format!(
+            "{SANDBOX}[[row]]\nkey = [\"{head}\"]\nsource = \"https://example.com\"\n\
+             order = \"permute\"\ndashdash = \"ends\"\n"
+        ))
+    };
+    let strict = with_row("nix-shell");
+    assert_eq!(word(&strict, "nix-shell", None), "allow");
+    assert_eq!(word(&strict, "nix-shell && make test", None), "ask");
+    let other = with_row("deploy");
+    assert_eq!(word(&other, "deploy && make test", None), "allow");
+}
+
+#[test]
 fn a_user_row_head_is_known_whatever_its_case() {
     let cfg = "ask_outcome = \"ask\"\n[sandbox]\nstrict_heads = [\"go\"]\n\
                [[row]]\nkey = [\"Deploy\"]\nsource = \"https://example.com\"\n\
