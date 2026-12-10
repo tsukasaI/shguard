@@ -179,6 +179,7 @@ pub enum UnsupportedKind {
     TildeAssignment,
     #[error("multi-digit file descriptor")]
     MultiDigitFd,
+    /// Also a digit with more text after it (`>&1x`).
     #[error("`>&` operand other than one digit")]
     DupOperand,
     /// A well-formed `>&D` or `>/dev/null` redirect that is not one of the
@@ -204,7 +205,7 @@ pub enum UnsupportedKind {
     /// the parser.
     #[error("reserved word")]
     ReservedWord,
-    /// Reported by the parser.
+    /// Counted over the whole script. Reported by the parser.
     #[error("more than 4096 words")]
     TooManyWords,
 }

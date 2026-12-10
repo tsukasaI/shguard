@@ -74,6 +74,7 @@ pub fn locate(shguard_config: Option<OsString>, home: Option<OsString>) -> Locat
     }
 }
 
+/// `config` is the config file's name and its text, in that order.
 pub fn settings(embedded: &[Source<'_>], config: Option<(&str, &str)>) -> Result<Settings, Failed> {
     let mut errs = Vec::new();
     let mut files = parse_sources(embedded, &mut errs);

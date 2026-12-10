@@ -39,7 +39,7 @@ pub struct Failed {
 /// and where in it. Unless a variant's field says otherwise, `file` is the
 /// name passed to the loader, `row` is the row key with its segments joined
 /// with spaces and escaped with `str::escape_default`, and `rule` is the
-/// rule's `id`.
+/// rule's `id`. `rule`, `name` and `pat` are unescaped text from the file.
 #[derive(Debug, Error)]
 pub enum LoadError {
     /// The file is not valid TOML, or does not match the schema (unknown
@@ -89,8 +89,7 @@ pub enum LoadError {
     CwdSensitiveParent {
         /// Name of the file holding the child row.
         file: String,
-        /// Key of the child row that lacks `cwd_sensitive`, segments joined
-        /// with spaces, escaped with `str::escape_default`.
+        /// Key of the child row that lacks `cwd_sensitive`.
         row: String,
     },
     /// A row head holds a `/` (`/bin/bash`, `/opt/homebrew/bin/fd`). The
@@ -153,8 +152,7 @@ pub enum LoadError {
     ParentOptNotCode {
         /// Name of the file holding the parent row.
         file: String,
-        /// Key of the parent row, segments joined with spaces, escaped with
-        /// `str::escape_default`.
+        /// Key of the parent row.
         row: String,
         /// The child's last key segment, which the parent's option spells.
         opt: String,
@@ -191,6 +189,7 @@ pub enum LoadError {
     },
     #[error("{file:?}: {error}")]
     Read {
+        /// Path of the file that could not be read.
         file: String,
         // not `source`: same reason as `Toml`'s `error` field (#1135)
         /// The I/O error, or why the path was refused before reading.

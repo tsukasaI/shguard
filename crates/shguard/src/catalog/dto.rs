@@ -35,7 +35,8 @@ pub(super) struct SandboxDto {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AskOutcome {
-    /// Refuse it. The default, since an autonomous session cannot answer.
+    /// Refuse the command an Ask is about. The default, since an autonomous
+    /// session cannot answer.
     #[default]
     Deny,
     /// Let Claude Code ask the user.
