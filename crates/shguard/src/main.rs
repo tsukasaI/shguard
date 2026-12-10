@@ -11,7 +11,7 @@ use shguard::catalog::{EMBEDDED, Failed, LoadError, Origin, Source, load};
 use shguard::config::{Location, Settings, locate, settings};
 use shguard::decision_class::DecisionClass;
 use shguard::hook::{Response, panic_output, render, to_bytes};
-use shguard::respond::{INPUT_CAP, answer_classified};
+use shguard::respond::{INPUT_CAP, answer};
 use shguard::{decision_log, init, report};
 
 const USAGE: &str = "\
@@ -168,7 +168,7 @@ fn hook(location: Location) -> ExitCode {
         input.clear();
     }
     let loaded = load_settings(location);
-    let answered = answer_classified(&input, loaded.as_ref().map_err(|f| f.errors.as_slice()));
+    let answered = answer(&input, loaded.as_ref().map_err(|f| f.errors.as_slice()));
     let mut out = std::io::stdout().lock();
     match out
         .write_all(&to_bytes(&render(answered.response())))
@@ -218,9 +218,7 @@ fn log_answer(
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    let Some(line) = decision_log::entry_classified(secs, command, response, class)
-        .as_ref()
-        .and_then(decision_log::line)
+    let Some(line) = decision_log::line(&decision_log::entry(secs, command, response, class))
     else {
         return Ok(());
     };

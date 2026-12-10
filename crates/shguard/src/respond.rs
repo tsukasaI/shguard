@@ -74,18 +74,16 @@ pub struct Answered {
     pub decision: Option<Decided>,
 }
 
-static NO_DECISION: Response = Response::NoDecision;
-
 impl Answered {
-    /// What the hook answers: the decision's response, or no decision.
+    /// What the hook answers: the decision's response, or `None` for no decision.
     #[must_use]
-    pub fn response(&self) -> &Response {
-        self.decision.as_ref().map_or(&NO_DECISION, |d| &d.response)
+    pub fn response(&self) -> Option<&Response> {
+        self.decision.as_ref().map(|d| &d.response)
     }
 }
 
 #[must_use]
-pub fn answer_classified(stdin: &[u8], settings: Result<&Settings, &[LoadError]>) -> Answered {
+pub fn answer(stdin: &[u8], settings: Result<&Settings, &[LoadError]>) -> Answered {
     let request = if stdin.len() > INPUT_CAP {
         Request::Malformed("hook input is larger than 1 MiB")
     } else {
@@ -347,7 +345,7 @@ short = "a"
 "#;
 
     fn respond(stdin: &[u8], settings: Result<&Settings, &[LoadError]>) -> Value {
-        render(answer_classified(stdin, settings).response())
+        render(answer(stdin, settings).response())
     }
 
     fn bash(cmd: &str) -> Vec<u8> {
@@ -464,12 +462,11 @@ short = "a"
             Ok(s) => s,
             Err(e) => panic!("{e:?}"),
         };
-        let answered = answer_classified(&bash(cmd), Ok(&s));
+        let answered = answer(&bash(cmd), Ok(&s));
         let response = answered.response();
         assert_eq!(decision(&render(response)), Some("allow"), "{cmd}");
-        let class = answered.decision.as_ref().map(|d| d.class);
-        let line = class.and_then(|class| {
-            crate::decision_log::entry_classified(1, answered.command.as_deref(), response, class)
+        let line = answered.decision.as_ref().map(|d| {
+            crate::decision_log::entry(1, answered.command.as_deref(), &d.response, d.class)
         });
         (
             reason(&render(response)).to_owned(),
@@ -501,9 +498,7 @@ short = "a"
             Ok(s) => s,
             Err(e) => panic!("{e:?}"),
         };
-        answer_classified(stdin, Ok(&s))
-            .decision
-            .map(|d| d.class.as_str())
+        answer(stdin, Ok(&s)).decision.map(|d| d.class.as_str())
     }
 
     #[test]
@@ -533,7 +528,7 @@ short = "a"
             file: "f".to_owned(),
             item: "row `x`".to_owned(),
         }];
-        let loaded = answer_classified(&bash("ls"), Err(&errs));
+        let loaded = answer(&bash("ls"), Err(&errs));
         assert_eq!(
             loaded.decision.map(|d| d.class.as_str()),
             Some("load_error")
