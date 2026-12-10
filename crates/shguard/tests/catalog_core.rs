@@ -6,6 +6,8 @@
 )]
 mod common;
 
+use std::collections::BTreeMap;
+
 use common::{assert_all, assert_not_allow, decide, embedded};
 use shguard::catalog::EMBEDDED;
 use shguard_kernel::decision::Decision;
@@ -583,6 +585,50 @@ fn nested_asks_list_the_relative_block_targets() {
         );
         assert_eq!(block, want, "{head}: the relative Block targets");
         assert_eq!(ask, want, "{head}: the nested Ask targets");
+    }
+}
+
+#[test]
+fn every_copy_of_the_credential_targets_is_the_same() {
+    let mut copies: BTreeMap<String, toml::Value> = BTreeMap::new();
+    for source in EMBEDDED {
+        let doc: toml::Table = match source.text.parse() {
+            Ok(t) => t,
+            Err(e) => panic!("{} does not parse: {e}", source.name),
+        };
+        let rules = doc.get("rule").and_then(toml::Value::as_array);
+        for rule in rules.into_iter().flatten() {
+            let Some(targets) = rule.get("targets") else {
+                continue;
+            };
+            let names_ssh = targets.as_array().into_iter().flatten().any(|t| {
+                t.get("pat").and_then(toml::Value::as_str) == Some(".ssh")
+                    && t.get("kind").and_then(toml::Value::as_str) == Some("component")
+            });
+            if !names_ssh {
+                continue;
+            }
+            let words = rule.get("key").and_then(toml::Value::as_array);
+            let key: Vec<&str> = words
+                .into_iter()
+                .flatten()
+                .filter_map(toml::Value::as_str)
+                .collect();
+            let key = key.join(" ");
+            let earlier = copies.insert(key.clone(), targets.clone());
+            assert!(earlier.is_none(), "two rules list `.ssh` under key `{key}`");
+        }
+    }
+    let keys: Vec<&str> = copies.keys().map(String::as_str).collect();
+    assert_eq!(
+        keys,
+        [
+            "cat", "cp", "git", "grep", "head", "rg", "sort", "tail", "uniq", "wc"
+        ],
+        "the keys of the rules that list `.ssh`"
+    );
+    for (key, targets) in &copies {
+        assert_eq!(targets, &copies["cat"], "{key}: targets differ from cat");
     }
 }
 
