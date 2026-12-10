@@ -2,13 +2,17 @@ use shguard_kernel::catalog::OptName;
 
 use super::spelling::{names_of, overlaps, spelling};
 
+// `env` and `pwsh` stay here, not in `WRAPPERS` or `INTERPRETERS`: the
+// `[sandbox]` mode relaxes those two groups, and the strict test never sees
+// the words in the string `env -S` or `pwsh -c` runs.
 const EVALUATORS_AND_SHELLS: &[&[u8]] = &[
     b"eval", b"source", b".", b"exec", b"command", b"builtin", b"bash", b"sh", b"zsh", b"su",
     b"dash", b"ksh", b"fish", b"csh", b"tcsh", b"mksh", b"ash", b"yash", b"nu", b"elvish",
     b"xonsh", b"pwsh", b"env",
 ];
 
-// Never relaxed: `-delete` and `-exec` show no `rm` word.
+// Single-dash long options (`-exec`, #1039). Never relaxed: `-delete` and
+// `-exec` show no `rm` word.
 const FIND: &[&[u8]] = &[b"find", b"gfind"];
 
 const REMOTE_OR_SESSION: &[&[u8]] = &[
@@ -51,6 +55,7 @@ const COMMAND_STRING_RUNNERS: &[&[u8]] = &[
     b"osascript",
 ];
 
+// Dash-less bundles (`tar xf`) and single-dash long options (`ps -ef`), #1039.
 const UNSUPPORTED_OPTION_SYNTAX: &[&[u8]] = &[b"tar", b"gtar", b"ps", b"ar"];
 
 const WRAPPERS: &[&[u8]] = &[
@@ -117,6 +122,7 @@ const INTERPRETERS: &[&[u8]] = &[
     b"nawk",
 ];
 
+// Changes what later commands do.
 const TRAP: &[&[u8]] = &[b"trap"];
 
 // Never relaxed: they would defeat `SensitiveAfterCd` and `PathAfterCd` for
@@ -244,11 +250,12 @@ mod tests {
 
     #[test]
     fn never_relaxed_heads_are_lowercase_inexpressible_heads_or_cwd_builtins() {
+        let cwd_builtins: &[&[u8]] = &[b"cd", b"pushd", b"popd", b"chdir"];
         for h in NEVER_RELAXED_HEADS.iter().flat_map(|group| group.iter()) {
             assert!(h.is_ascii() && h.to_ascii_lowercase() == *h);
             assert!(
                 INEXPRESSIBLE_HEADS.iter().any(|group| group.contains(h))
-                    || CWD_BUILTINS.contains(h),
+                    || cwd_builtins.contains(h),
                 "{}",
                 String::from_utf8_lossy(h)
             );
@@ -256,30 +263,19 @@ mod tests {
     }
 
     #[test]
-    fn no_head_is_in_two_groups() {
-        let groups: &[&[&[u8]]] = &[
-            EVALUATORS_AND_SHELLS,
-            FIND,
-            REMOTE_OR_SESSION,
-            OTHER_USER_OR_DAEMON,
-            LAUNCH_SERVICES,
-            COMMAND_STRING_RUNNERS,
-            UNSUPPORTED_OPTION_SYNTAX,
-            WRAPPERS,
-            INTERPRETERS,
-            TRAP,
-            CWD_BUILTINS,
-        ];
-        for (i, group) in groups.iter().enumerate() {
-            for h in *group {
-                let count = groups.iter().filter(|g| g.contains(h)).count();
-                assert_eq!(
-                    count,
-                    1,
-                    "{} (group {i}) is in {count} groups",
-                    String::from_utf8_lossy(h)
-                );
-            }
+    fn no_head_is_written_twice() {
+        let mut names: Vec<&[u8]> = INEXPRESSIBLE_HEADS
+            .iter()
+            .flat_map(|group| group.iter().copied())
+            .chain(CWD_BUILTINS.iter().copied())
+            .collect();
+        names.sort();
+        for pair in names.windows(2) {
+            assert!(
+                pair[0] != pair[1],
+                "{} is written twice",
+                String::from_utf8_lossy(pair[0])
+            );
         }
     }
 
