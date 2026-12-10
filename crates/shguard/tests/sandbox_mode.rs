@@ -443,6 +443,7 @@ fn strict_heads_in_effect_are_the_config_the_never_relaxed_and_the_block_heads()
         "trap",
         "pwsh-lts",
         "pwsh-preview",
+        "nix-shell",
     ] {
         assert!(heads.iter().any(|x| x == h), "{h} in {heads:?}");
     }
