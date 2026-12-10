@@ -587,6 +587,51 @@ fn nested_asks_list_the_relative_block_targets() {
 }
 
 #[test]
+fn every_credential_ask_rule_has_the_same_targets() {
+    let mut rules: Vec<(String, toml::Value)> = Vec::new();
+    for source in EMBEDDED {
+        let doc: toml::Table = match source.text.parse() {
+            Ok(t) => t,
+            Err(e) => panic!("{} does not parse: {e}", source.name),
+        };
+        let found = doc.get("rule").and_then(toml::Value::as_array);
+        for rule in found.into_iter().flatten() {
+            let Some(id) = rule.get("id").and_then(toml::Value::as_str) else {
+                continue;
+            };
+            if !id.ends_with("-ask-credential-dirs") {
+                continue;
+            }
+            let Some(targets) = rule.get("targets").filter(|t| t.is_array()) else {
+                panic!("rule `{id}` has no targets array");
+            };
+            rules.push((id.to_owned(), targets.clone()));
+        }
+    }
+    let mut heads: Vec<&str> = rules
+        .iter()
+        .filter_map(|(id, _)| id.strip_suffix("-ask-credential-dirs"))
+        .collect();
+    heads.sort_unstable();
+    assert_eq!(
+        heads,
+        [
+            "cat", "cp", "git", "grep", "head", "rg", "sort", "tail", "uniq", "wc"
+        ],
+        "the heads that carry a credential Ask rule"
+    );
+    let Some((_, want)) = rules.iter().find(|(id, _)| id == "cat-ask-credential-dirs") else {
+        panic!("no cat-ask-credential-dirs rule");
+    };
+    for (id, targets) in &rules {
+        assert_eq!(
+            targets, want,
+            "{id}: targets differ from cat-ask-credential-dirs"
+        );
+    }
+}
+
+#[test]
 fn reading_credential_directories_is_asked() {
     assert_all(
         &[
