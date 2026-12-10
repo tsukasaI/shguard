@@ -8,7 +8,7 @@ use shguard_kernel::catalog::{
 use super::dto::{DashDashDto, OptDto, OrderDto, PlusWordsDto, RoleDto, RowDto, ValueDto};
 use super::heads::{code_option_hit, code_options, is_inexpressible};
 use super::source::Origin;
-use super::spelling::{is_option_child, names_of, option_like, overlaps, seg_bytes, spelling};
+use super::spelling::{names_of, option_like, overlaps, seg_bytes, spelling};
 use super::{LoadError, LoadWarning};
 
 /// Where a catalog row comes from. The variants are ordered by precedence: when
@@ -88,6 +88,13 @@ fn opt_name(file: &str, row: &str, dto: &OptDto, errs: &mut Vec<LoadError>) -> O
         (None, _, None, Some(l)) => Some(OptName::Long(l)),
         // A name was given but rejected; the error is already recorded.
         (_, _, _, _) => None,
+    }
+}
+
+fn is_option_child(key: &[String]) -> bool {
+    match key.split_last() {
+        Some((last, init)) => !option_like(init) && spelling(last.as_bytes()).is_some(),
+        None => false,
     }
 }
 

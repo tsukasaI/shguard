@@ -9,13 +9,6 @@ pub(super) fn option_like(key: &[String]) -> bool {
     key.iter().any(|s| s.starts_with(['-', '+']))
 }
 
-pub(super) fn is_option_child(key: &[String]) -> bool {
-    match key.split_last() {
-        Some((last, init)) => !option_like(init) && spelling(last.as_bytes()).is_some(),
-        None => false,
-    }
-}
-
 pub(super) fn seg_bytes(key: &[String]) -> Vec<Vec<u8>> {
     key.iter().map(|s| s.as_bytes().to_vec()).collect()
 }

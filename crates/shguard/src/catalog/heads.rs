@@ -318,6 +318,7 @@ pub(super) fn code_option_hit(c: &CodeOptions, name: &OptName) -> Option<&'stati
         exact || abbrev
     })
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
