@@ -6,6 +6,8 @@
 )]
 mod common;
 
+use std::collections::BTreeMap;
+
 use common::{assert_all, assert_not_allow, decide, embedded};
 use shguard::catalog::EMBEDDED;
 use shguard_kernel::decision::Decision;
@@ -587,47 +589,46 @@ fn nested_asks_list_the_relative_block_targets() {
 }
 
 #[test]
-fn every_credential_ask_rule_has_the_same_targets() {
-    let mut rules: Vec<(String, toml::Value)> = Vec::new();
+fn every_copy_of_the_credential_targets_is_the_same() {
+    let mut copies: BTreeMap<String, toml::Value> = BTreeMap::new();
     for source in EMBEDDED {
         let doc: toml::Table = match source.text.parse() {
             Ok(t) => t,
             Err(e) => panic!("{} does not parse: {e}", source.name),
         };
-        let found = doc.get("rule").and_then(toml::Value::as_array);
-        for rule in found.into_iter().flatten() {
-            let Some(id) = rule.get("id").and_then(toml::Value::as_str) else {
+        let rules = doc.get("rule").and_then(toml::Value::as_array);
+        for rule in rules.into_iter().flatten() {
+            let Some(targets) = rule.get("targets") else {
                 continue;
             };
-            if !id.ends_with("-ask-credential-dirs") {
+            let names_ssh = targets.as_array().into_iter().flatten().any(|t| {
+                t.get("pat").and_then(toml::Value::as_str) == Some(".ssh")
+                    && t.get("kind").and_then(toml::Value::as_str) == Some("component")
+            });
+            if !names_ssh {
                 continue;
             }
-            let Some(targets) = rule.get("targets").filter(|t| t.is_array()) else {
-                panic!("rule `{id}` has no targets array");
-            };
-            rules.push((id.to_owned(), targets.clone()));
+            let words = rule.get("key").and_then(toml::Value::as_array);
+            let key: Vec<&str> = words
+                .into_iter()
+                .flatten()
+                .filter_map(toml::Value::as_str)
+                .collect();
+            let key = key.join(" ");
+            let earlier = copies.insert(key.clone(), targets.clone());
+            assert!(earlier.is_none(), "two rules list `.ssh` under key `{key}`");
         }
     }
-    let mut heads: Vec<&str> = rules
-        .iter()
-        .filter_map(|(id, _)| id.strip_suffix("-ask-credential-dirs"))
-        .collect();
-    heads.sort_unstable();
+    let keys: Vec<&str> = copies.keys().map(String::as_str).collect();
     assert_eq!(
-        heads,
+        keys,
         [
             "cat", "cp", "git", "grep", "head", "rg", "sort", "tail", "uniq", "wc"
         ],
-        "the heads that carry a credential Ask rule"
+        "the keys of the rules that list `.ssh`"
     );
-    let Some((_, want)) = rules.iter().find(|(id, _)| id == "cat-ask-credential-dirs") else {
-        panic!("no cat-ask-credential-dirs rule");
-    };
-    for (id, targets) in &rules {
-        assert_eq!(
-            targets, want,
-            "{id}: targets differ from cat-ask-credential-dirs"
-        );
+    for (key, targets) in &copies {
+        assert_eq!(targets, &copies["cat"], "{key}: targets differ from cat");
     }
 }
 
