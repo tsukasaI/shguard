@@ -349,9 +349,22 @@ pub struct Source<'a> {
     pub text: &'a str,
 }
 
+/// Where a catalog row comes from. The variants are ordered by precedence: when
+/// one Allow rests on rows of several origins, the largest names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum RowOrigin {
+    Embedded,
+    User,
+    /// A user row that got [`LoadWarning::CodeRunningHead`].
+    WarnedUser,
+}
+
 #[derive(Debug)]
 pub struct Loaded {
     pub catalog: Catalog,
+    /// The origin of each row of `catalog`, indexed by the row number that
+    /// `classify_simple` returns.
+    pub row_origins: Vec<RowOrigin>,
     /// The rules, in load order.
     pub rules: Vec<Rule>,
     /// The TOML id of each rule, indexed by its `RuleId`.
@@ -465,7 +478,7 @@ struct Entry {
     label: String,
     key: Vec<Vec<u8>>,
     row: Option<Row>,
-    warned: bool,
+    origin: RowOrigin,
 }
 
 #[derive(Debug)]
@@ -501,12 +514,6 @@ pub(crate) fn parse_sources(
 /// against the other files.
 #[derive(Debug)]
 pub struct ParsedFile(FileDto);
-
-impl ParsedFile {
-    pub(crate) fn has_rows(&self) -> bool {
-        !self.0.row.is_empty()
-    }
-}
 
 fn parse_file(name: &str, text: &str) -> Result<ParsedFile, LoadError> {
     toml::from_str::<FileDto>(text)
@@ -621,15 +628,8 @@ fn is_legacy(text: &str) -> bool {
 
 pub(crate) fn load_files(
     files: Vec<(String, Origin, ParsedFile)>,
-    errs: Vec<LoadError>,
-) -> Result<Checked, Failed> {
-    load_files_split(files, errs).map(|(checked, _)| checked)
-}
-
-pub(crate) fn load_files_split(
-    files: Vec<(String, Origin, ParsedFile)>,
     mut errs: Vec<LoadError>,
-) -> Result<(Checked, Option<Loaded>), Failed> {
+) -> Result<Checked, Failed> {
     let mut warnings = Vec::new();
     let mut entries = Vec::new();
     let mut rule_dtos: Vec<(String, RuleDto)> = Vec::new();
@@ -707,34 +707,24 @@ pub(crate) fn load_files_split(
         });
     }
     let hints: Vec<Hint> = hints.into_iter().map(|(h, _)| h).collect();
-    let any_warned = entries.iter().any(|e| e.warned && e.row.is_some());
-    let mut unwarned = Vec::new();
     let mut rows = Vec::new();
+    let mut row_origins = Vec::new();
     for e in entries {
         let Some(row) = e.row else { continue };
-        if any_warned && !e.warned {
-            unwarned.push(row.clone());
-        }
         rows.push(row);
+        row_origins.push(e.origin);
     }
-    let without_code_rows = any_warned.then(|| Loaded {
-        catalog: Catalog::new(unwarned),
-        rules: rules.clone(),
-        rule_ids: rule_ids.clone(),
-        rule_reasons: rule_reasons.clone(),
-        hints: hints.clone(),
-    });
-    let checked = Checked {
+    Ok(Checked {
         loaded: Loaded {
             catalog: Catalog::new(rows),
+            row_origins,
             rules,
             rule_ids,
             rule_reasons,
             hints,
         },
         warnings,
-    };
-    Ok((checked, without_code_rows))
+    })
 }
 
 /// A hint key needs no row: a hint is most useful for a command that has
@@ -861,7 +851,10 @@ fn build_row(
     let label = dto.key.join(" ").escape_default().to_string();
     let key = seg_bytes(&dto.key);
     let before = errs.len();
-    let mut warned = false;
+    let mut row_origin = match origin {
+        Origin::Embedded => RowOrigin::Embedded,
+        Origin::User => RowOrigin::User,
+    };
     let key_valid = key_ok(&key);
     if !key_valid {
         errs.push(LoadError::BadRowKey {
@@ -888,7 +881,7 @@ fn build_row(
                 row: label.clone(),
             }),
             Origin::User => {
-                warned = true;
+                row_origin = RowOrigin::WarnedUser;
                 warnings.push(LoadWarning::CodeRunningHead {
                     file: file.to_owned(),
                     row: label.clone(),
@@ -1011,7 +1004,7 @@ fn build_row(
         // key-based checks.
         key: if key_valid { key } else { Vec::new() },
         row,
-        warned,
+        origin: row_origin,
     }
 }
 

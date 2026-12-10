@@ -12,7 +12,7 @@ use shguard_kernel::decision::Decision;
 use shguard_kernel::relaxed::StrictHeads;
 
 pub use crate::catalog::AskOutcome;
-use crate::catalog::load::{NEVER_RELAXED_HEADS, load_files, load_files_split, parse_sources};
+use crate::catalog::load::{NEVER_RELAXED_HEADS, load_files, parse_sources};
 use crate::catalog::{
     Checked, Failed, LoadError, LoadWarning, Loaded, Origin, Source, parse_config,
 };
@@ -23,13 +23,6 @@ pub struct Settings {
     /// Where to append one JSON line per decision, if anywhere.
     pub decision_log: Option<PathBuf>,
     pub loaded: Loaded,
-    /// The embedded rows and rules alone, kept only when the config adds a
-    /// `[[row]]`: without one, `loaded` already is the embedded catalog as far
-    /// as an Allow goes.
-    pub embedded_only: Option<Loaded>,
-    /// The merged catalog without the user rows that got a
-    /// [`LoadWarning::CodeRunningHead`]; `None` when there are none.
-    pub without_code_rows: Option<Loaded>,
     /// What the loader found that does not stop the load. `shguard check`
     /// prints them; the hook never does.
     pub warnings: Vec<LoadWarning>,
@@ -80,7 +73,6 @@ pub fn settings(embedded: &[Source<'_>], config: Option<(&str, &str)>) -> Result
     let mut files = parse_sources(embedded, &mut errs);
     let mut ask_outcome = AskOutcome::default();
     let mut decision_log = None;
-    let mut adds_rows = false;
     let mut sandbox_heads = None;
     let mut config_name = "";
     if let Some((name, text)) = config {
@@ -90,26 +82,12 @@ pub fn settings(embedded: &[Source<'_>], config: Option<(&str, &str)>) -> Result
                 ask_outcome = head.ask_outcome;
                 decision_log = head.decision_log;
                 sandbox_heads = head.sandbox;
-                adds_rows = f.has_rows();
                 files.push((name.to_owned(), Origin::User, f));
             }
             Err(e) => errs.push(e),
         }
     }
-    let (Checked { loaded, warnings }, without_code_rows) = load_files_split(files, errs)?;
-    let embedded_only = if adds_rows {
-        let mut none = Vec::new();
-        let files = parse_sources(embedded, &mut none);
-        match load_files(files, none) {
-            Ok(embedded_checked) => Some(embedded_checked.loaded),
-            Err(mut failed) => {
-                failed.warnings.splice(0..0, warnings);
-                return Err(failed);
-            }
-        }
-    } else {
-        None
-    };
+    let Checked { loaded, warnings } = load_files(files, errs)?;
     let sandbox = match sandbox_heads {
         None => None,
         Some(configured) => match strict_heads(configured, &loaded) {
@@ -129,8 +107,6 @@ pub fn settings(embedded: &[Source<'_>], config: Option<(&str, &str)>) -> Result
         ask_outcome,
         decision_log,
         loaded,
-        embedded_only,
-        without_code_rows,
         warnings,
         sandbox,
     })

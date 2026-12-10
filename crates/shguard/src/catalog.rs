@@ -11,6 +11,6 @@ pub use dto::AskOutcome;
 pub use embedded::EMBEDDED;
 pub use error::{Failed, LoadError, LoadWarning};
 pub use load::{
-    Checked, ConfigHead, GuidanceText, Hint, Loaded, Origin, ParsedFile, Source, TEXT_CAP, load,
-    parse_config,
+    Checked, ConfigHead, GuidanceText, Hint, Loaded, Origin, ParsedFile, RowOrigin, Source,
+    TEXT_CAP, load, parse_config,
 };

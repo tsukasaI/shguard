@@ -8,13 +8,16 @@
 //! none holds bytes of the command: a rule's `reason` and a hint's `text`
 //! come from the catalog files.
 
-use shguard_kernel::ast::{Part, Script};
+use std::iter;
+
+use shguard_kernel::ast::{Link, Part, Pipeline, Script};
+use shguard_kernel::classify::{SimpleClass, classify_simple};
 use shguard_kernel::decide::{Verdict, decide};
 use shguard_kernel::relaxed::{RelaxedVerdict, decide_relaxed};
 use shguard_kernel::verdict::{Addr, Reason, UnknownKind, simple_at};
 use shguard_syntax::parse;
 
-use crate::catalog::{GuidanceText, Hint, LoadError, Loaded};
+use crate::catalog::{GuidanceText, Hint, LoadError, Loaded, RowOrigin};
 use crate::config::{AskOutcome, Settings};
 use crate::decision_class::DecisionClass;
 use crate::hook::{Request, Response, SandboxChoice, parse_request};
@@ -168,22 +171,13 @@ fn judge(command: &str, choice: SandboxChoice, settings: &Settings) -> Judged {
         }
     };
     let loaded = &settings.loaded;
-    // `decide` consumes the script, and `Allowed` exposes none back, so the
-    // copies for the embedded-only and the without-warned-rows decisions are
-    // taken before it; only a config with a `[[row]]` pays for the first, and
-    // only one with a warned row for the second.
-    let for_embedded = settings.embedded_only.as_ref().map(|e| (e, script.clone()));
-    let for_without_code = settings
-        .without_code_rows
-        .as_ref()
-        .map(|w| (w, script.clone()));
     let relaxed = match (&settings.sandbox, choice) {
         (Some(strict), SandboxChoice::Default) => Some(strict),
         (Some(_) | None, SandboxChoice::OptedOut) | (None, SandboxChoice::Default) => None,
     };
     let Some(strict) = relaxed else {
         return match decide(&loaded.catalog, &loaded.rules, script) {
-            Verdict::Allow(_) => Judged::Allow(allow_kind(for_embedded, for_without_code)),
+            Verdict::Allow(a) => Judged::Allow(allow_kind(a.script(), loaded)),
             Verdict::Ask(script, reason) => {
                 Judged::Ask(reason_text(&reason, &script, loaded), reason_class(&reason))
             }
@@ -193,7 +187,7 @@ fn judge(command: &str, choice: SandboxChoice, settings: &Settings) -> Judged {
         };
     };
     match decide_relaxed(&loaded.catalog, &loaded.rules, strict, script) {
-        RelaxedVerdict::Allow(_) => Judged::Allow(allow_kind(for_embedded, for_without_code)),
+        RelaxedVerdict::Allow(a) => Judged::Allow(allow_kind(a.script(), loaded)),
         RelaxedVerdict::Relaxed(_) => Judged::Allow(AllowKind::Relaxed),
         RelaxedVerdict::Ask(script, reason) => {
             Judged::Ask(reason_text(&reason, &script, loaded), reason_class(&reason))
@@ -211,31 +205,23 @@ fn reason_class(reason: &Reason) -> DecisionClass {
     }
 }
 
-/// The warned-row check comes first, so the label that names the risk wins.
-fn allow_kind(
-    for_embedded: Option<(&Loaded, Script)>,
-    for_without_code: Option<(&Loaded, Script)>,
-) -> AllowKind {
-    if let Some((without, script)) = for_without_code
-        && !allows(without, script)
-    {
-        return AllowKind::UserCodeRow;
+fn allow_kind(script: &Script, loaded: &Loaded) -> AllowKind {
+    let mut widest = RowOrigin::Embedded;
+    for item in script.items() {
+        let pipelines = iter::once(item.first()).chain(item.rest().iter().map(Link::rhs));
+        for simple in pipelines.flat_map(Pipeline::cmds) {
+            if let SimpleClass::Covered { row } = classify_simple(&loaded.catalog, simple)
+                && let Some(origin) = loaded.row_origins.get(row)
+            {
+                widest = widest.max(*origin);
+            }
+        }
     }
-    let Some((embedded, script)) = for_embedded else {
-        return AllowKind::Catalog;
-    };
-    if allows(embedded, script) {
-        AllowKind::Catalog
-    } else {
-        AllowKind::UserRow
+    match widest {
+        RowOrigin::Embedded => AllowKind::Catalog,
+        RowOrigin::User => AllowKind::UserRow,
+        RowOrigin::WarnedUser => AllowKind::UserCodeRow,
     }
-}
-
-fn allows(loaded: &Loaded, script: Script) -> bool {
-    matches!(
-        decide(&loaded.catalog, &loaded.rules, script),
-        Verdict::Allow(_)
-    )
 }
 
 fn reason_text(reason: &Reason, script: &Script, loaded: &Loaded) -> String {
@@ -486,6 +472,18 @@ short = "a"
         let (none, _) = allow_reason_for("", "ls -l");
         assert_eq!(none, AllowKind::Catalog.reason());
         assert_ne!(AllowKind::UserRow.reason(), AllowKind::Catalog.reason());
+    }
+
+    #[test]
+    fn a_user_row_under_an_embedded_row_names_the_command_it_covers() {
+        let cfg = "[[row]]\nkey = [\"ls\", \"x\"]\nsource = \"https://example.com\"\n\
+                   order = \"permute\"\ndashdash = \"ends\"\n";
+        let c = |cmd: &str| class_of(cfg, &bash(cmd));
+        assert_eq!(c("ls x"), Some("allow_user_row"));
+        assert_eq!(c("ls -l"), Some("allow"));
+        assert_eq!(c("ls -l && ls x"), Some("allow_user_row"));
+        let (reason, _) = allow_reason_for(cfg, "ls x");
+        assert_eq!(reason, AllowKind::UserRow.reason());
     }
 
     fn class_of(cfg: &str, stdin: &[u8]) -> Option<&'static str> {

@@ -4,6 +4,9 @@
 
 ### Changed
 
+- With a user `[[row]]` under an embedded one (`["ls", "x"]`), `ls x` is now
+  logged as `allow_user_row` with the user-row reason; it was `allow`. The
+  decision is unchanged.
 - An unquoted word that starts with `=` (`cp x =cargo`), an unquoted `^`
   anywhere in a word (`git show HEAD^`) and an unquoted `#` after the first
   byte of a word (`echo a#b`) are outside the parsed subset, so the command

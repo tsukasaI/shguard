@@ -735,13 +735,18 @@ pub fn lemma_upto_ends(cat: Catalog, rules: Seq<Rule>, sc: Script) {}
 #[cfg_attr(not(creusot), derive(Debug))]
 pub struct Allowed {
     _sealed: (),
-    #[cfg_attr(
-        not(any(creusot, test)),
-        expect(dead_code, reason = "held for the proof invariant; no program reader")
-    )]
     pub(crate) witness: Witness,
     #[cfg(creusot)]
     pub(crate) rules: Snapshot<Seq<Rule>>,
+}
+
+impl Allowed {
+    #[cfg_attr(creusot, check(terminates))]
+    #[cfg_attr(creusot, ensures(*result == self.witness.script))]
+    #[must_use]
+    pub fn script(&self) -> &Script {
+        self.witness.script()
+    }
 }
 
 #[cfg(creusot)]
