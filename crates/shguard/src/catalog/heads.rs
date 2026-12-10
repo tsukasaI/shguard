@@ -65,7 +65,8 @@ const OTHER_USER_OR_DAEMON: &[&[u8]] = &[
 const LAUNCH_SERVICES: &[&[u8]] = &[b"open", b"shortcuts", b"automator"];
 
 // Never relaxed: the strict test never sees the words in the string
-// (`watch 'doas ls'`).
+// (`watch 'doas ls'`). Not `npx`, which takes a string only after `-c`: every
+// `npx <tool>` would be Ask (#1391).
 const COMMAND_STRING_RUNNERS: &[&[u8]] = &[
     b"watch",
     b"flock",
@@ -77,6 +78,7 @@ const COMMAND_STRING_RUNNERS: &[&[u8]] = &[
     b"hyperfine",
     b"entr",
     b"osascript",
+    b"nix-shell",
 ];
 
 // Dash-less bundles (`tar xf`) and single-dash long options (`ps -ef`), #1039.

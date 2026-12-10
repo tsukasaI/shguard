@@ -64,6 +64,8 @@ const RELAXED_ALLOW: &[&str] = &[
     "timeout 5 make shortcut",
     "make automate",
     "timeout 5 make traps",
+    "npx prettier --check src",
+    "timeout 5 make nix-shells",
 ];
 
 const SAME: &[(&str, &str)] = &[
@@ -217,6 +219,18 @@ const SAME: &[(&str, &str)] = &[
     ("timeout 5 pwsh-preview -c 'doas ls'", "ask"),
     ("timeout 5 PWSH-LTS -c 'doas ls'", "ask"),
     ("timeout 5 pwsh -c 'doas ls'", "ask"),
+    ("nix-shell --run 'rm -rf /'", "ask"),
+    ("nix-shell -p jq --command 'doas ls'", "ask"),
+    ("nix-shell", "ask"),
+    ("NIX-SHELL --run 'doas ls'", "ask"),
+    (
+        "/nix/var/nix/profiles/default/bin/nix-shell --run ls",
+        "ask",
+    ),
+    ("nix''-shell --run 'doas ls'", "ask"),
+    ("timeout 5 nix-shell --run 'doas ls'", "ask"),
+    ("ls | nix-shell --run 'doas ls'", "ask"),
+    ("make nix-shell", "ask"),
     ("semgrep scan", "ask"),
     ("sgdisk -p x", "ask"),
     ("./entrypoint.sh", "ask"),
