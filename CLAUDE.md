@@ -161,14 +161,14 @@ singletons, newtypes and enums instead of flag structs.
   removing a field falls back to a loader default and can widen Allow).
   A PR that changes how the loader or kernel reads a row's or rule's fields
   (`order`, `dashdash`, `rest`, option matching, target matching) or which
-  heads it accepts (the head lists in `catalog/load.rs`), under
+  heads it accepts (the head lists in `catalog/heads.rs`), under
   `crates/shguard/src/catalog` or `crates/shguard-kernel/src`, needs the audit
   too, because it can widen Allow as much as a row edit; the audit covers each
   row or rule whose fields the change reads differently (at least one per
   changed behavior).
   A PR that changes which commands the `[sandbox]` mode relaxes needs it
   too, wherever the change is (among others the strict heads in `config.rs`,
-  `NEVER_RELAXED_HEADS` in `catalog/load.rs`, the opt-out read in `hook.rs`,
+  `NEVER_RELAXED_HEADS` in `catalog/heads.rs`, the opt-out read in `hook.rs`,
   the relaxed branch in `respond.rs`, the relaxed check in the kernel's
   `relaxed.rs`); the audit names the heads and commands that mode now
   relaxes.

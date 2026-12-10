@@ -12,7 +12,9 @@ use shguard_kernel::decision::Decision;
 use shguard_kernel::relaxed::StrictHeads;
 
 pub use crate::catalog::AskOutcome;
-use crate::catalog::load::{NEVER_RELAXED_HEADS, load_files, parse_sources};
+use crate::catalog::heads::NEVER_RELAXED_HEADS;
+use crate::catalog::load::load_files;
+use crate::catalog::source::parse_sources;
 use crate::catalog::{
     Checked, Failed, LoadError, LoadWarning, Loaded, Origin, Source, parse_config,
 };
