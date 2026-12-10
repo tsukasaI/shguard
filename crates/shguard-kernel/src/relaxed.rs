@@ -933,7 +933,7 @@ mod tests {
         };
         let row =
             |k: &str| Row::new(vec![bytes(k)], gnu(), RunsCode::No, Cwd::Keeps).expect("valid key");
-        Catalog::new(vec![row("ls"), row("rm")], Vec::new())
+        Catalog::new(vec![row("ls"), row("rm")])
     }
 
     fn heads(hs: &[&str]) -> StrictHeads {

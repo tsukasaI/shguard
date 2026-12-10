@@ -412,68 +412,27 @@ impl Row {
     }
 }
 
-/// The grammar of the words between key segments, such as `-C x` in
-/// `git -C x status`.
-#[derive(Clone, Debug)]
-#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
-pub struct Global {
-    pub(crate) head: Vec<u8>,
-    pub(crate) grammar: Grammar,
-}
-
-#[cfg(creusot)]
-#[logic(open)]
-pub fn head_wf(head: Seq<u8>) -> bool {
-    head.len() > 0
-}
-
-#[cfg(creusot)]
-impl Invariant for Global {
-    #[logic(open(crate))]
-    fn invariant(self) -> bool {
-        pearlite! { head_wf(self.head@) }
-    }
-}
-
-impl Global {
-    /// Builds a global grammar, or `None` when `head` is empty.
-    #[cfg_attr(creusot, check(terminates))]
-    #[cfg_attr(creusot, ensures(match result {
-        Some(g) => g.head@ == head@ && g.grammar == grammar,
-        None => !head_wf(head@),
-    }))]
-    #[must_use]
-    pub fn new(head: Vec<u8>, grammar: Grammar) -> Option<Global> {
-        if <[_]>::is_empty(&head) {
-            None
-        } else {
-            Some(Global { head, grammar })
-        }
-    }
-}
-
 #[derive(Clone, Debug)]
 #[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub struct Catalog {
     pub(crate) rows: Vec<Row>,
-    pub(crate) globals: Vec<Global>,
 }
 
 impl Catalog {
     /// Key uniqueness is the loader's job, not the kernel's.
     #[cfg_attr(creusot, check(terminates))]
-    #[cfg_attr(creusot, ensures(result.rows@ == rows@ && result.globals@ == globals@))]
+    #[cfg_attr(creusot, ensures(result.rows@ == rows@))]
     #[must_use]
-    pub fn new(rows: Vec<Row>, globals: Vec<Global>) -> Catalog {
-        Catalog { rows, globals }
+    pub fn new(rows: Vec<Row>) -> Catalog {
+        Catalog { rows }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        Catalog, Cwd, DashDash, Global, Grammar, LongName, Opt, OptName, OptValue, Order,
-        PlusWords, Role, Row, RunsCode, ShortName, key_ok,
+        Catalog, Cwd, DashDash, Grammar, LongName, Opt, OptName, OptValue, Order, PlusWords, Role,
+        Row, RunsCode, ShortName, key_ok,
     };
 
     fn bytes(s: &str) -> Vec<u8> {
@@ -569,14 +528,6 @@ mod tests {
     }
 
     #[test]
-    fn global_constructor() {
-        let global = Global::new(bytes("git"), grammar()).expect("valid head");
-        assert_eq!(global.head, b"git");
-        assert_eq!(global.grammar, grammar());
-        assert!(Global::new(Vec::new(), grammar()).is_none());
-    }
-
-    #[test]
     fn grammar_and_catalog_fields() {
         let opt = Opt::new(OptName::Short(short(b'C')), OptValue::Takes(Role::Path));
         assert_eq!(*opt.name(), OptName::Short(short(b'C')));
@@ -609,9 +560,7 @@ mod tests {
         assert!(strict.dashdash);
 
         let row = Row::new(vec![bytes("ls")], g, RunsCode::No, Cwd::Keeps).expect("valid key");
-        let global = Global::new(bytes("git"), grammar()).expect("valid head");
-        let cat = Catalog::new(vec![row.clone()], vec![global.clone()]);
+        let cat = Catalog::new(vec![row.clone()]);
         assert_eq!(cat.rows, [row]);
-        assert_eq!(cat.globals, [global]);
     }
 }

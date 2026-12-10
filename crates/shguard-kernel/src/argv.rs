@@ -44,29 +44,14 @@ pub enum Slot {
 }
 
 /// A successful parse of the words from `start` on.
+///
+/// `slots[j]` is word `start + j`. `seen` holds indices into the grammar's
+/// `opts`, in order of occurrence.
 #[derive(Clone, Debug)]
 #[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub struct Parse {
     pub(crate) slots: Vec<Slot>,
     pub(crate) seen: Vec<usize>,
-}
-
-impl Parse {
-    /// One slot per word from `start`: `slots()[j]` is word `start + j`.
-    #[cfg_attr(creusot, check(terminates))]
-    #[cfg_attr(creusot, ensures(result@ == self.slots@))]
-    #[must_use]
-    pub fn slots(&self) -> &[Slot] {
-        &self.slots
-    }
-
-    /// Indices into the grammar's `opts` of the options that occur, in order.
-    #[cfg_attr(creusot, check(terminates))]
-    #[cfg_attr(creusot, ensures(result@ == self.seen@))]
-    #[must_use]
-    pub fn seen(&self) -> &[usize] {
-        &self.seen
-    }
 }
 
 #[derive(Clone, Debug)]

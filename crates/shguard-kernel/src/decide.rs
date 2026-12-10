@@ -1582,60 +1582,57 @@ mod tests {
     }
 
     fn catalog() -> Catalog {
-        Catalog::new(
-            vec![
-                row(
-                    &["ls"],
-                    gnu(
-                        vec![
-                            flag(OptName::Short(short(b'l'))),
-                            flag(OptName::Short(short(b'a'))),
-                        ],
-                        Role::Path,
-                    ),
-                    Cwd::Keeps,
+        Catalog::new(vec![
+            row(
+                &["ls"],
+                gnu(
+                    vec![
+                        flag(OptName::Short(short(b'l'))),
+                        flag(OptName::Short(short(b'a'))),
+                    ],
+                    Role::Path,
                 ),
-                row(
-                    &["rm"],
-                    gnu(
-                        vec![
-                            flag(OptName::Both(short(b'r'), long("recursive"))),
-                            flag(OptName::Short(short(b'f'))),
-                        ],
-                        Role::Path,
-                    ),
-                    Cwd::Keeps,
+                Cwd::Keeps,
+            ),
+            row(
+                &["rm"],
+                gnu(
+                    vec![
+                        flag(OptName::Both(short(b'r'), long("recursive"))),
+                        flag(OptName::Short(short(b'f'))),
+                    ],
+                    Role::Path,
                 ),
-                row(
-                    &["cd"],
-                    Grammar::new(
-                        Vec::new(),
-                        vec![Role::Path],
-                        None,
-                        Order::Strict,
-                        DashDash::Ends,
-                        PlusWords::Reject,
-                    ),
-                    Cwd::Changes,
+                Cwd::Keeps,
+            ),
+            row(
+                &["cd"],
+                Grammar::new(
+                    Vec::new(),
+                    vec![Role::Path],
+                    None,
+                    Order::Strict,
+                    DashDash::Ends,
+                    PlusWords::Reject,
                 ),
-                row(&["echo"], gnu(Vec::new(), Role::Inert), Cwd::Keeps),
-                row(&["cat"], gnu(Vec::new(), Role::Path), Cwd::Keeps),
-                row(&["git"], gnu(Vec::new(), Role::Inert), Cwd::Sensitive),
-                row(
-                    &["sh"],
-                    Grammar::new(
-                        Vec::new(),
-                        Vec::new(),
-                        None,
-                        Order::Strict,
-                        DashDash::Ends,
-                        PlusWords::Reject,
-                    ),
-                    Cwd::Keeps,
+                Cwd::Changes,
+            ),
+            row(&["echo"], gnu(Vec::new(), Role::Inert), Cwd::Keeps),
+            row(&["cat"], gnu(Vec::new(), Role::Path), Cwd::Keeps),
+            row(&["git"], gnu(Vec::new(), Role::Inert), Cwd::Sensitive),
+            row(
+                &["sh"],
+                Grammar::new(
+                    Vec::new(),
+                    Vec::new(),
+                    None,
+                    Order::Strict,
+                    DashDash::Ends,
+                    PlusWords::Reject,
                 ),
-            ],
-            Vec::new(),
-        )
+                Cwd::Keeps,
+            ),
+        ])
     }
 
     fn lit(s: &str) -> Part {
@@ -2354,7 +2351,7 @@ mod tests {
             ),
             Cwd::Keeps,
         );
-        let cat = Catalog::new(vec![rm], Vec::new());
+        let cat = Catalog::new(vec![rm]);
         let root = Pat::new(vec![lit("/")], PatKind::Exact).expect("non-empty");
         let r = [block_rule(
             "rm",
@@ -2394,7 +2391,7 @@ mod tests {
             ),
             Cwd::Keeps,
         );
-        let cat = Catalog::new(vec![rm], Vec::new());
+        let cat = Catalog::new(vec![rm]);
         let r = [block_rule(
             "rm",
             vec![
@@ -2447,9 +2444,9 @@ mod tests {
             Vec::new(),
         )];
         let sc = seq(vec![cmd(&["rm", "-r", "x"])]);
-        let first_short = Catalog::new(vec![short_only.clone(), both.clone()], Vec::new());
+        let first_short = Catalog::new(vec![short_only.clone(), both.clone()]);
         check_in(&first_short, &r, sc.clone(), Decision::Allow);
-        let first_both = Catalog::new(vec![both, short_only], Vec::new());
+        let first_both = Catalog::new(vec![both, short_only]);
         check_in(&first_both, &r, sc, Decision::Block);
     }
 }
