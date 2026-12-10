@@ -172,11 +172,11 @@ print each warning on its own line to stderr and still exit 0 (with
 `--deny-warnings` right after `check`, they exit 1 when any warning is
 printed, so CI or a pre-commit hook can fail on one), and the hook prints
 none. `runs_code = true` keeps every command under the head an Ask.
-An Allow that only a user `[[row]]` gives (the embedded catalog alone would
-not Allow the command) says so in the hook reason, "covered by the catalog
-through a user [[row]]; no rule hit", and so does its decision log line. An
-Allow that needs a row that loaded with this warning has its own reason and
-the class `allow_user_code_row`.
+An Allow where a user `[[row]]` covers at least one command says so in the
+hook reason, "covered by the catalog through a user [[row]]; no rule hit",
+and so does its decision log line, even if the embedded catalog alone would
+Allow the line. An Allow where a row that loaded with this warning covers a
+command has its own reason and the class `allow_user_code_row`.
 `fd` (`fdfind`), `split` and `gsplit` run code only through known options
 (`fd -x`/`-X`/`-l`, `split --filter`); a row for them loads only when it
 leaves those options out or declares that they take a `code` value
@@ -360,11 +360,13 @@ cannot be written is reported on stderr and never changes the answer.
 and never from its text. It is not a safety grade. The names are stable from
 the release after 0.13.0 (see the note after `malformed_input`):
 
-- `allow`: the embedded catalog covers the command.
-- `allow_user_row`: an Allow that needs a user `[[row]]`.
-- `allow_user_code_row`: an Allow that needs a user `[[row]]` that does not
-  set `runs_code` for a head that runs other code or has option syntax the
-  grammar cannot express, the row that loads with a warning.
+- `allow`: embedded rows cover every command.
+- `allow_user_row`: a user `[[row]]` covers at least one command, even if the
+  embedded catalog alone would Allow the line.
+- `allow_user_code_row`: a user `[[row]]` that does not set `runs_code` for a
+  head that runs other code or has option syntax the grammar cannot express
+  (the row that loads with a warning) covers at least one command. It wins
+  over `allow_user_row`.
 - `rule_hit`: a rule hit (an Ask or a deny).
 - `unknown:<kind>`: the catalog does not cover the command. `<kind>` is one of
   `no_row`, `opaque_command_name`, `unknown_option`, `opaque_option`,

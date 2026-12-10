@@ -11,13 +11,14 @@ use shguard_syntax::UnsupportedKind;
 /// Why a decision came out as it did, as a stable class.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DecisionClass {
-    /// An Allow that the embedded catalog covers.
+    /// An Allow where embedded rows cover every command.
     Allow,
-    /// An Allow that needs a user `[[row]]`.
+    /// An Allow where a user `[[row]]` covers a command, and no row that loads
+    /// with a warning does.
     AllowUserRow,
-    /// An Allow that needs a user `[[row]]` that does not set `runs_code` for
-    /// a head that runs other code or has option syntax the grammar cannot
-    /// express (a row that loads with a warning).
+    /// An Allow where a user `[[row]]` that does not set `runs_code` for a
+    /// head that runs other code or has option syntax the grammar cannot
+    /// express (a row that loads with a warning) covers a command.
     AllowUserCodeRow,
     /// An Allow that the `[sandbox]` mode gives to a command no catalog row
     /// covers.

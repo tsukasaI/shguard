@@ -9,12 +9,13 @@ mod common;
 use std::process::Command;
 
 use common::decide;
-use shguard::catalog::{Checked, GuidanceText, LoadError, Loaded, Origin, Source, load};
+use shguard::catalog::{Checked, GuidanceText, LoadError, Loaded, Origin, RowOrigin, Source, load};
 use shguard_kernel::ast::{Opaque, Part};
 use shguard_kernel::catalog::{
     Catalog, Cwd, DashDash, Grammar, LongName, Opt, OptName, OptValue, Order, PlusWords, Role, Row,
     RunsCode, ShortName,
 };
+use shguard_kernel::classify::{SimpleClass, classify_simple};
 use shguard_kernel::decision::Decision;
 use shguard_kernel::rule::{OptAlts, Outcome, Pat, PatKind, Rule, RuleId, Scope};
 
@@ -1862,6 +1863,52 @@ fn load_returns_the_warnings_beside_the_catalog() {
         Decision::Allow,
         "the warned row stays in the catalog"
     );
+}
+
+#[test]
+fn row_origins_follow_the_rows_of_the_catalog_in_order() {
+    let embedded = format!("{}{}", row("\"ls\"", ""), row("\"cat\"", ""));
+    let user = format!(
+        "{}{}{}",
+        row("\"uname\"", ""),
+        row("\"env\"", ""),
+        row("\"pwd\"", "")
+    );
+    let sources = [
+        Source {
+            origin: Origin::Embedded,
+            name: "e.toml",
+            text: &embedded,
+        },
+        Source {
+            origin: Origin::User,
+            name: "u.toml",
+            text: &user,
+        },
+    ];
+    let l = load(&sources).expect("loads with a warning").loaded;
+    assert_eq!(
+        l.row_origins,
+        [
+            RowOrigin::Embedded,
+            RowOrigin::Embedded,
+            RowOrigin::User,
+            RowOrigin::WarnedUser,
+            RowOrigin::User,
+        ]
+    );
+    let origin_of = |cmd: &str| {
+        let script = shguard_syntax::parse(cmd.as_bytes()).expect("parses");
+        let simple = &script.items()[0].first().cmds()[0];
+        match classify_simple(&l.catalog, simple) {
+            SimpleClass::Covered { row } => l.row_origins[row],
+            SimpleClass::Unknown(..) => panic!("{cmd} is covered by a row"),
+        }
+    };
+    assert_eq!(origin_of("cat"), RowOrigin::Embedded);
+    assert_eq!(origin_of("uname"), RowOrigin::User);
+    assert_eq!(origin_of("env"), RowOrigin::WarnedUser);
+    assert_eq!(origin_of("pwd"), RowOrigin::User);
 }
 
 fn row_without_source() -> String {
