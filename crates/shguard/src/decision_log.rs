@@ -355,10 +355,10 @@ mod tests {
             (Some("unknowntool x"), Response::Ask(String::new())),
         ];
         for (command, response) in &answers {
-            let bytes = line(&entry(1, *command, response, DecisionClass::Allow));
-            if let Some(bytes) = bytes {
-                ok(append(&log, &bytes));
-            }
+            let Some(bytes) = line(&entry(1, *command, response, DecisionClass::Allow)) else {
+                panic!("serializes");
+            };
+            ok(append(&log, &bytes));
         }
         let text = ok(fs::read_to_string(&log));
         let decisions: Vec<Value> = text

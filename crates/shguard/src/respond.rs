@@ -465,9 +465,8 @@ short = "a"
         let answered = answer(&bash(cmd), Ok(&s));
         let response = answered.response();
         assert_eq!(decision(&render(response)), Some("allow"), "{cmd}");
-        let class = answered.decision.as_ref().map(|d| d.class);
-        let line = class.zip(response).map(|(class, response)| {
-            crate::decision_log::entry(1, answered.command.as_deref(), response, class)
+        let line = answered.decision.as_ref().map(|d| {
+            crate::decision_log::entry(1, answered.command.as_deref(), &d.response, d.class)
         });
         (
             reason(&render(response)).to_owned(),
