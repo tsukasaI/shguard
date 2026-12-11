@@ -16,7 +16,7 @@ mod common;
 use common::embedded;
 use shguard::catalog::Loaded;
 use shguard_kernel::ast::{Opaque, Part};
-use shguard_kernel::decide::{Verdict, decide};
+use shguard_kernel::decide::{StartDir, Verdict, decide};
 use shguard_kernel::verdict::{Reason, UnknownKind, simple_at};
 
 const DECIDED: &[&str] = &["benign_corpus.jsonl", "fuzz.jsonl", "guardfall.jsonl"];
@@ -61,7 +61,7 @@ impl Flip {
 fn verdict(l: &Loaded, cmd: &str) -> Option<Verdict> {
     shguard_syntax::parse(cmd.as_bytes())
         .ok()
-        .map(|s| decide(&l.catalog, &l.rules, s))
+        .map(|s| decide(&l.catalog, &l.rules, StartDir::Project, s))
 }
 
 fn flips(l: &Loaded) -> BTreeSet<Flip> {
@@ -220,7 +220,7 @@ fn soft_report() {
             Err(u) => *rejected.entry(format!("{:?}", u.kind)).or_default() += 1,
             Ok(s) => {
                 accepted += 1;
-                let v = decide(&l.catalog, &l.rules, s);
+                let v = decide(&l.catalog, &l.rules, StartDir::Project, s);
                 *decisions.entry(decision_label(&v)).or_default() += 1;
                 *reasons.entry(reason_label(&l, &v)).or_default() += 1;
             }
@@ -283,7 +283,7 @@ fn soft_report() {
                     .flat_map(|p| p.cmds())
                     .any(|c| c.words().iter().skip(1).any(|w| tilde_leading(w.parts())))
             });
-            let v = decide(&l.catalog, &l.rules, script);
+            let v = decide(&l.catalog, &l.rules, StartDir::Project, script);
             let label = reason_label(&l, &v);
             if has_tilde {
                 *parsed_tilde.entry(label.clone()).or_default() += 1;

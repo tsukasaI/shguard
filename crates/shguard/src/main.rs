@@ -12,7 +12,7 @@ use shguard::config::{Location, Settings, locate, settings};
 use shguard::decision_class::DecisionClass;
 use shguard::hook::{Response, panic_output, render, to_bytes};
 use shguard::respond::{INPUT_CAP, answer};
-use shguard::{decision_log, init, report};
+use shguard::{decision_log, init, report, start_dir};
 
 const USAGE: &str = "\
 usage: shguard                          run as a Claude Code PreToolUse hook (JSON on stdin)
@@ -36,8 +36,11 @@ const RELATIVE_PATH_MESSAGE: &str = "SHGUARD_CONFIG must be an absolute path";
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let location = locate(std::env::var_os("SHGUARD_CONFIG"), std::env::var_os("HOME"));
+    let project = std::env::var_os("CLAUDE_PROJECT_DIR")
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from);
     match args.split_first() {
-        None => hook(location),
+        None => hook(location, project.as_deref()),
         Some((cmd, rest)) if cmd == "check" => {
             let (warnings, rest) = match rest.split_first() {
                 Some((flag, tail)) if flag == "--deny-warnings" => (Warnings::Deny, tail),
@@ -142,7 +145,7 @@ fn usage_error() -> ExitCode {
     ExitCode::from(EXIT_BLOCK)
 }
 
-fn hook(location: Location) -> ExitCode {
+fn hook(location: Location, project: Option<&Path>) -> ExitCode {
     if std::io::stdin().is_terminal() {
         return usage_error();
     }
@@ -168,7 +171,11 @@ fn hook(location: Location) -> ExitCode {
         input.clear();
     }
     let loaded = load_settings(location);
-    let answered = answer(&input, loaded.as_ref().map_err(|f| f.errors.as_slice()));
+    let answered = answer(
+        &input,
+        loaded.as_ref().map_err(|f| f.errors.as_slice()),
+        |cwd| start_dir::resolve(cwd, project),
+    );
     let mut out = std::io::stdout().lock();
     match out
         .write_all(&to_bytes(&render(answered.response())))

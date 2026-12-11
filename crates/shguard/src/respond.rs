@@ -12,7 +12,7 @@ use std::iter;
 
 use shguard_kernel::ast::{Link, Part, Pipeline, Script};
 use shguard_kernel::classify::{SimpleClass, classify_simple};
-use shguard_kernel::decide::{Verdict, decide};
+use shguard_kernel::decide::{StartDir, Verdict, decide};
 use shguard_kernel::relaxed::{RelaxedVerdict, decide_relaxed};
 use shguard_kernel::verdict::{Addr, Reason, UnknownKind, simple_at};
 use shguard_syntax::parse;
@@ -85,24 +85,34 @@ impl Answered {
     }
 }
 
+/// `start_of` maps the call's `cwd` to where it starts; `main` supplies it, so
+/// that this module does no I/O.
 #[must_use]
-pub fn answer(stdin: &[u8], settings: Result<&Settings, &[LoadError]>) -> Answered {
+pub fn answer(
+    stdin: &[u8],
+    settings: Result<&Settings, &[LoadError]>,
+    start_of: impl Fn(Option<&str>) -> StartDir,
+) -> Answered {
     let request = if stdin.len() > INPUT_CAP {
         Request::Malformed("hook input is larger than 1 MiB")
     } else {
         parse_request(stdin)
     };
     let command = match &request {
-        Request::Command(c, _) => Some(c.clone()),
+        Request::Command(c, _, _) => Some(c.clone()),
         Request::NotBash | Request::Malformed(_) => None,
     };
     Answered {
         command,
-        decision: decide_request(request, settings),
+        decision: decide_request(request, settings, &start_of),
     }
 }
 
-fn decide_request(request: Request, settings: Result<&Settings, &[LoadError]>) -> Option<Decided> {
+fn decide_request(
+    request: Request,
+    settings: Result<&Settings, &[LoadError]>,
+    start_of: &impl Fn(Option<&str>) -> StartDir,
+) -> Option<Decided> {
     match (request, settings) {
         (Request::NotBash, Ok(_) | Err(_)) => None,
         (Request::Malformed(_) | Request::Command(..), Err(errs)) => Some(Decided {
@@ -113,7 +123,10 @@ fn decide_request(request: Request, settings: Result<&Settings, &[LoadError]>) -
             Judged::Ask(why.to_owned(), DecisionClass::MalformedInput),
             s,
         )),
-        (Request::Command(command, choice), Ok(s)) => Some(settle(judge(&command, choice, s), s)),
+        (Request::Command(command, choice, cwd), Ok(s)) => {
+            let start = start_of(cwd.as_deref());
+            Some(settle(judge(&command, choice, start, s), s))
+        }
     }
 }
 
@@ -154,7 +167,7 @@ fn load_reason(errs: &[LoadError]) -> String {
     }
 }
 
-fn judge(command: &str, choice: SandboxChoice, settings: &Settings) -> Judged {
+fn judge(command: &str, choice: SandboxChoice, start: StartDir, settings: &Settings) -> Judged {
     if command.trim().is_empty() {
         return Judged::Ask(
             "the command is empty".to_owned(),
@@ -176,7 +189,7 @@ fn judge(command: &str, choice: SandboxChoice, settings: &Settings) -> Judged {
         (Some(_) | None, SandboxChoice::OptedOut) | (None, SandboxChoice::Default) => None,
     };
     let Some(strict) = relaxed else {
-        return match decide(&loaded.catalog, &loaded.rules, script) {
+        return match decide(&loaded.catalog, &loaded.rules, start, script) {
             Verdict::Allow(a) => Judged::Allow(allow_kind(a.script(), loaded)),
             Verdict::Ask(script, reason) => {
                 Judged::Ask(reason_text(&reason, &script, loaded), reason_class(&reason))
@@ -186,7 +199,7 @@ fn judge(command: &str, choice: SandboxChoice, settings: &Settings) -> Judged {
             }
         };
     };
-    match decide_relaxed(&loaded.catalog, &loaded.rules, strict, script) {
+    match decide_relaxed(&loaded.catalog, &loaded.rules, strict, start, script) {
         RelaxedVerdict::Allow(a) => Judged::Allow(allow_kind(a.script(), loaded)),
         RelaxedVerdict::Relaxed(_) => Judged::Allow(AllowKind::Relaxed),
         RelaxedVerdict::Ask(script, reason) => {
@@ -302,9 +315,11 @@ fn unknown(kind: UnknownKind) -> &'static str {
         UnknownKind::PathOpaque => "a path word that cannot be compared with rule targets",
         UnknownKind::PathDotDot => "a path with a `..` segment",
         UnknownKind::PathNonAscii => "a path with a non-ASCII byte",
-        UnknownKind::PathAfterCd => "a relative path after a command that changes directory",
+        UnknownKind::PathAfterCd => {
+            "a relative path after a command that changes directory, or in a call that did not start at the project root (`cd` to the project's absolute path returns there)"
+        }
         UnknownKind::SensitiveAfterCd => {
-            "a command that reads its directory's configuration, after a command that changes directory"
+            "a command that reads its directory's configuration, after a command that changes directory or in a call that did not start at the project root (`cd` to the project's absolute path returns there)"
         }
     }
 }
@@ -331,7 +346,11 @@ short = "a"
 "#;
 
     fn respond(stdin: &[u8], settings: Result<&Settings, &[LoadError]>) -> Value {
-        render(answer(stdin, settings).response())
+        render(answer(stdin, settings, at_root).response())
+    }
+
+    fn at_root(_cwd: Option<&str>) -> StartDir {
+        StartDir::Project
     }
 
     fn bash(cmd: &str) -> Vec<u8> {
@@ -418,7 +437,7 @@ short = "a"
         let g = |cmd: &str| -> Option<String> {
             let script = parse(cmd.as_bytes()).ok()?;
             let l = &with.loaded;
-            match decide(&l.catalog, &l.rules, script) {
+            match decide(&l.catalog, &l.rules, StartDir::Project, script) {
                 Verdict::Allow(_) => None,
                 Verdict::Ask(sc, r) | Verdict::Block(sc, r) => {
                     guidance(&r, &sc, l).map(str::to_owned)
@@ -448,7 +467,7 @@ short = "a"
             Ok(s) => s,
             Err(e) => panic!("{e:?}"),
         };
-        let answered = answer(&bash(cmd), Ok(&s));
+        let answered = answer(&bash(cmd), Ok(&s), at_root);
         let response = answered.response();
         assert_eq!(decision(&render(response)), Some("allow"), "{cmd}");
         let line = answered.decision.as_ref().map(|d| {
@@ -496,7 +515,9 @@ short = "a"
             Ok(s) => s,
             Err(e) => panic!("{e:?}"),
         };
-        answer(stdin, Ok(&s)).decision.map(|d| d.class.as_str())
+        answer(stdin, Ok(&s), at_root)
+            .decision
+            .map(|d| d.class.as_str())
     }
 
     #[test]
@@ -526,7 +547,7 @@ short = "a"
             file: "f".to_owned(),
             item: "row `x`".to_owned(),
         }];
-        let loaded = answer(&bash("ls"), Err(&errs));
+        let loaded = answer(&bash("ls"), Err(&errs), at_root);
         assert_eq!(
             loaded.decision.map(|d| d.class.as_str()),
             Some("load_error")

@@ -28,7 +28,7 @@ use crate::catalog::{Catalog, Row};
 #[cfg(creusot)]
 use crate::classify::covered_simple;
 use crate::classify::{SimpleClass, classify_simple};
-use crate::decide::{Allowed, Scan, Verdict, decide, scan_simple};
+use crate::decide::{Allowed, Scan, StartDir, Verdict, decide, scan_simple};
 #[cfg(creusot)]
 use crate::decide::{
     any_ask, any_block, cmd_ask, cwd_upto, decision_of, hits_at, lemma_hit_finding, lemma_same_cmd,
@@ -388,8 +388,15 @@ fn forgiven_p(cat: &Catalog, st: &StrictHeads, s: &Simple) -> bool {
 
 #[cfg(creusot)]
 #[logic(open(crate))]
-pub fn cmd_ask_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Script, a: Addr) -> bool {
-    pearlite! { cmd_ask(cat, rules, sc, a) && !forgiven(cat, st, sc, a) }
+pub fn cmd_ask_r(
+    cat: Catalog,
+    rules: Seq<Rule>,
+    st: StrictHeads,
+    start: StartDir,
+    sc: Script,
+    a: Addr,
+) -> bool {
+    pearlite! { cmd_ask(cat, rules, start, sc, a) && !forgiven(cat, st, sc, a) }
 }
 
 #[cfg(creusot)]
@@ -398,6 +405,7 @@ pub fn ask_r_upto(
     cat: Catalog,
     rules: Seq<Rule>,
     st: StrictHeads,
+    start: StartDir,
     sc: Script,
     i: Int,
     k: Int,
@@ -405,14 +413,20 @@ pub fn ask_r_upto(
 ) -> bool {
     pearlite! {
         exists<b: Addr> valid_addr(sc, b) && pos_before(b, i, k, c)
-            && cmd_ask_r(cat, rules, st, sc, b)
+            && cmd_ask_r(cat, rules, st, start, sc, b)
     }
 }
 
 #[cfg(creusot)]
 #[logic(open(crate))]
-pub fn any_ask_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Script) -> bool {
-    pearlite! { exists<a: Addr> cmd_ask_r(cat, rules, st, sc, a) }
+pub fn any_ask_r(
+    cat: Catalog,
+    rules: Seq<Rule>,
+    st: StrictHeads,
+    start: StartDir,
+    sc: Script,
+) -> bool {
+    pearlite! { exists<a: Addr> cmd_ask_r(cat, rules, st, start, sc, a) }
 }
 
 #[cfg(creusot)]
@@ -423,16 +437,22 @@ pub fn any_forgiven(cat: Catalog, st: StrictHeads, sc: Script) -> bool {
 
 #[cfg(creusot)]
 #[logic(open(crate))]
-pub fn decision_relaxed(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Script) -> Decision {
+pub fn decision_relaxed(
+    cat: Catalog,
+    rules: Seq<Rule>,
+    st: StrictHeads,
+    start: StartDir,
+    sc: Script,
+) -> Decision {
     if any_block(cat, rules, sc) {
         Decision::Block
     } else if any_strict(st, sc) {
-        if any_ask(cat, rules, sc) {
+        if any_ask(cat, rules, start, sc) {
             Decision::Ask
         } else {
             Decision::Allow
         }
-    } else if any_ask_r(cat, rules, st, sc) {
+    } else if any_ask_r(cat, rules, st, start, sc) {
         Decision::Ask
     } else {
         Decision::Allow
@@ -441,46 +461,65 @@ pub fn decision_relaxed(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Scr
 
 #[cfg(creusot)]
 #[logic]
-#[ensures((decision_relaxed(c, r, st, s) == Decision::Block) == (decision_of(c, r, s) == Decision::Block))]
-pub fn lemma_relaxed_block(c: Catalog, r: Seq<Rule>, st: StrictHeads, s: Script) {}
+#[ensures((decision_relaxed(c, r, st, start, s) == Decision::Block)
+    == (decision_of(c, r, start, s) == Decision::Block))]
+pub fn lemma_relaxed_block(c: Catalog, r: Seq<Rule>, st: StrictHeads, start: StartDir, s: Script) {}
 
 #[cfg(creusot)]
 #[logic]
-#[ensures(le(decision_relaxed(c, r, st, s), decision_of(c, r, s)))]
-pub fn lemma_relaxed_le(c: Catalog, r: Seq<Rule>, st: StrictHeads, s: Script) {}
+#[ensures(le(decision_relaxed(c, r, st, start, s), decision_of(c, r, start, s)))]
+pub fn lemma_relaxed_le(c: Catalog, r: Seq<Rule>, st: StrictHeads, start: StartDir, s: Script) {}
 
 #[cfg(creusot)]
 #[logic]
 #[requires(!any_forgiven(c, st, s) || any_strict(st, s))]
-#[ensures(decision_relaxed(c, r, st, s) == decision_of(c, r, s))]
-pub fn lemma_relaxed_exact(c: Catalog, r: Seq<Rule>, st: StrictHeads, s: Script) {}
+#[ensures(decision_relaxed(c, r, st, start, s) == decision_of(c, r, start, s))]
+pub fn lemma_relaxed_exact(c: Catalog, r: Seq<Rule>, st: StrictHeads, start: StartDir, s: Script) {}
 
 #[cfg(creusot)]
 #[logic]
-#[ensures(forall<a: Addr> cmd_ask(c, r, s, a) && !cmd_ask_r(c, r, st, s, a) ==> forgiven(c, st, s, a))]
-pub fn lemma_ask_dropped_each(c: Catalog, r: Seq<Rule>, st: StrictHeads, s: Script) {}
+#[ensures(forall<a: Addr> cmd_ask(c, r, start, s, a) && !cmd_ask_r(c, r, st, start, s, a)
+    ==> forgiven(c, st, s, a))]
+pub fn lemma_ask_dropped_each(
+    c: Catalog,
+    r: Seq<Rule>,
+    st: StrictHeads,
+    start: StartDir,
+    s: Script,
+) {
+}
 
 #[cfg(creusot)]
 #[logic]
-#[requires(any_ask(c, r, s))]
-#[requires(!any_ask_r(c, r, st, s))]
+#[requires(any_ask(c, r, start, s))]
+#[requires(!any_ask_r(c, r, st, start, s))]
 #[ensures(any_forgiven(c, st, s))]
-pub fn lemma_ask_dropped_is_forgiven(c: Catalog, r: Seq<Rule>, st: StrictHeads, s: Script) {
-    lemma_ask_dropped_each(c, r, st, s)
+pub fn lemma_ask_dropped_is_forgiven(
+    c: Catalog,
+    r: Seq<Rule>,
+    st: StrictHeads,
+    start: StartDir,
+    s: Script,
+) {
+    lemma_ask_dropped_each(c, r, st, start, s)
 }
 
 #[cfg(creusot)]
 #[logic]
 #[requires(forall<i> 0 <= i && i < r.len() ==> exists<j> 0 <= j && j < r2.len() && r2[j] == r[i])]
-#[ensures(le(decision_relaxed(c, r, st, s), decision_relaxed(c, r2, st, s)))]
+#[ensures(le(
+    decision_relaxed(c, r, st, start, s),
+    decision_relaxed(c, r2, st, start, s)
+))]
 pub fn lemma_relaxed_monotone_rules(
     c: Catalog,
     r: Seq<Rule>,
     r2: Seq<Rule>,
     st: StrictHeads,
+    start: StartDir,
     s: Script,
 ) {
-    crate::decide::lemma_cmd_monotone(c, r, r2, s)
+    crate::decide::lemma_cmd_monotone(c, r, r2, start, s)
 }
 
 #[cfg(creusot)]
@@ -518,12 +557,16 @@ pub fn lemma_any_strict_mono(s1: StrictHeads, s2: StrictHeads, s: Script) {
 #[cfg(creusot)]
 #[logic]
 #[requires(heads_subset(s1, s2))]
-#[ensures(le(decision_relaxed(c, r, s1, s), decision_relaxed(c, r, s2, s)))]
+#[ensures(le(
+    decision_relaxed(c, r, s1, start, s),
+    decision_relaxed(c, r, s2, start, s)
+))]
 pub fn lemma_relaxed_monotone_heads(
     c: Catalog,
     r: Seq<Rule>,
     s1: StrictHeads,
     s2: StrictHeads,
+    start: StartDir,
     s: Script,
 ) {
     lemma_strict_mono(s1, s2);
@@ -533,21 +576,28 @@ pub fn lemma_relaxed_monotone_heads(
 #[cfg(creusot)]
 #[logic]
 #[ensures(forall<a: Addr> forgiven(c, st, s, a) ==>
-    (forall<x> 0 <= x && x < r.len() ==> !hits_at(c, r[x], s, a)) && !path_fails_at(c, s, a))]
-pub fn lemma_forgiven_inert(c: Catalog, r: Seq<Rule>, st: StrictHeads, s: Script) {}
+    (forall<x> 0 <= x && x < r.len() ==> !hits_at(c, r[x], s, a)) && !path_fails_at(c, start, s, a))]
+pub fn lemma_forgiven_inert(c: Catalog, r: Seq<Rule>, st: StrictHeads, start: StartDir, s: Script) {
+}
 
 #[cfg(creusot)]
 #[logic]
-#[requires(decision_relaxed(c, r, st, s) == Decision::Allow)]
+#[requires(decision_relaxed(c, r, st, start, s) == Decision::Allow)]
 #[requires(any_forgiven(c, st, s))]
 #[ensures(no_hits(c, r, s))]
-#[ensures(no_path_fail(c, s))]
+#[ensures(no_path_fail(c, start, s))]
 #[ensures(!any_strict(st, s))]
 #[ensures(exists<a: Addr> valid_addr(s, a) && !covered_simple(c, simple_at_l(s, a))
     && !strict_cmd(st, simple_at_l(s, a).words@))]
-pub fn lemma_relaxed_corollary(c: Catalog, r: Seq<Rule>, st: StrictHeads, s: Script) {
-    lemma_hit_finding(c, r, s);
-    lemma_forgiven_inert(c, r, st, s)
+pub fn lemma_relaxed_corollary(
+    c: Catalog,
+    r: Seq<Rule>,
+    st: StrictHeads,
+    start: StartDir,
+    s: Script,
+) {
+    lemma_hit_finding(c, r, start, s);
+    lemma_forgiven_inert(c, r, st, start, s)
 }
 
 #[cfg(creusot)]
@@ -556,33 +606,48 @@ pub fn lemma_relaxed_corollary(c: Catalog, r: Seq<Rule>, st: StrictHeads, s: Scr
 #[ensures(forall<b: Addr> valid_addr(sc, b) && b.item == a.item && b.link == a.link
     && b.cmd == a.cmd ==> forgiven(cat, st, sc, b) == forgiven(cat, st, sc, a)
         && strict_at(st, sc, b) == strict_at(st, sc, a)
-        && cmd_ask_r(cat, rules, st, sc, b) == cmd_ask_r(cat, rules, st, sc, a))]
-pub fn lemma_same_cmd_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Script, a: Addr) {
-    lemma_same_cmd(cat, rules, sc, a)
+        && cmd_ask_r(cat, rules, st, start, sc, b) == cmd_ask_r(cat, rules, st, start, sc, a))]
+pub fn lemma_same_cmd_r(
+    cat: Catalog,
+    rules: Seq<Rule>,
+    st: StrictHeads,
+    start: StartDir,
+    sc: Script,
+    a: Addr,
+) {
+    lemma_same_cmd(cat, rules, start, sc, a)
 }
 
 #[cfg(creusot)]
 #[logic]
 #[requires(valid_addr(sc, a))]
-#[ensures(ask_r_upto(cat, rules, st, sc, a.item@, a.link@, a.cmd@ + 1)
-    == (ask_r_upto(cat, rules, st, sc, a.item@, a.link@, a.cmd@)
-        || cmd_ask_r(cat, rules, st, sc, a)))]
+#[ensures(ask_r_upto(cat, rules, st, start, sc, a.item@, a.link@, a.cmd@ + 1)
+    == (ask_r_upto(cat, rules, st, start, sc, a.item@, a.link@, a.cmd@)
+        || cmd_ask_r(cat, rules, st, start, sc, a)))]
 #[ensures(strict_upto(st, sc, a.item@, a.link@, a.cmd@ + 1)
     == (strict_upto(st, sc, a.item@, a.link@, a.cmd@) || strict_at(st, sc, a)))]
-pub fn lemma_upto_step_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Script, a: Addr) {
-    lemma_same_cmd_r(cat, rules, st, sc, a)
+pub fn lemma_upto_step_r(
+    cat: Catalog,
+    rules: Seq<Rule>,
+    st: StrictHeads,
+    start: StartDir,
+    sc: Script,
+    a: Addr,
+) {
+    lemma_same_cmd_r(cat, rules, st, start, sc, a)
 }
 
 #[cfg(creusot)]
 #[logic]
 #[requires(0 <= i && i < sc.items@.len() && 0 <= k && k <= sc.items@[i].rest@.len())]
-#[ensures(ask_r_upto(cat, rules, st, sc, i, k, pipe_len(sc, i, k))
-    == ask_r_upto(cat, rules, st, sc, i, k + 1, 0))]
+#[ensures(ask_r_upto(cat, rules, st, start, sc, i, k, pipe_len(sc, i, k))
+    == ask_r_upto(cat, rules, st, start, sc, i, k + 1, 0))]
 #[ensures(strict_upto(st, sc, i, k, pipe_len(sc, i, k)) == strict_upto(st, sc, i, k + 1, 0))]
 pub fn lemma_upto_link_r(
     cat: Catalog,
     rules: Seq<Rule>,
     st: StrictHeads,
+    start: StartDir,
     sc: Script,
     i: Int,
     k: Int,
@@ -592,17 +657,33 @@ pub fn lemma_upto_link_r(
 #[cfg(creusot)]
 #[logic]
 #[requires(0 <= i && i < sc.items@.len())]
-#[ensures(ask_r_upto(cat, rules, st, sc, i, sc.items@[i].rest@.len() + 1, 0)
-    == ask_r_upto(cat, rules, st, sc, i + 1, 0, 0))]
+#[ensures(ask_r_upto(cat, rules, st, start, sc, i, sc.items@[i].rest@.len() + 1, 0)
+    == ask_r_upto(cat, rules, st, start, sc, i + 1, 0, 0))]
 #[ensures(strict_upto(st, sc, i, sc.items@[i].rest@.len() + 1, 0) == strict_upto(st, sc, i + 1, 0, 0))]
-pub fn lemma_upto_item_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Script, i: Int) {}
+pub fn lemma_upto_item_r(
+    cat: Catalog,
+    rules: Seq<Rule>,
+    st: StrictHeads,
+    start: StartDir,
+    sc: Script,
+    i: Int,
+) {
+}
 
 #[cfg(creusot)]
 #[logic]
-#[ensures(!ask_r_upto(cat, rules, st, sc, 0, 0, 0) && !strict_upto(st, sc, 0, 0, 0))]
+#[ensures(!ask_r_upto(cat, rules, st, start, sc, 0, 0, 0) && !strict_upto(st, sc, 0, 0, 0))]
 #[ensures(strict_upto(st, sc, sc.items@.len(), 0, 0) == any_strict(st, sc))]
-#[ensures(ask_r_upto(cat, rules, st, sc, sc.items@.len(), 0, 0) == any_ask_r(cat, rules, st, sc))]
-pub fn lemma_upto_ends_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Script) {}
+#[ensures(ask_r_upto(cat, rules, st, start, sc, sc.items@.len(), 0, 0)
+    == any_ask_r(cat, rules, st, start, sc))]
+pub fn lemma_upto_ends_r(
+    cat: Catalog,
+    rules: Seq<Rule>,
+    st: StrictHeads,
+    start: StartDir,
+    sc: Script,
+) {
+}
 
 /// Proof that a script may run without asking because it is assumed to run
 /// sandboxed (P4): only [`decide_relaxed`] builds one.
@@ -616,6 +697,8 @@ pub struct Relaxed {
     pub(crate) rules: Snapshot<Seq<Rule>>,
     #[cfg(creusot)]
     pub(crate) strict: Snapshot<StrictHeads>,
+    #[cfg(creusot)]
+    pub(crate) start: Snapshot<StartDir>,
 }
 
 #[cfg(creusot)]
@@ -623,7 +706,8 @@ impl Invariant for Relaxed {
     #[logic(open(crate))]
     fn invariant(self) -> bool {
         pearlite! {
-            decision_relaxed(*self.cat, *self.rules, *self.strict, self.script) == Decision::Allow
+            decision_relaxed(*self.cat, *self.rules, *self.strict, *self.start, self.script)
+                == Decision::Allow
                 && any_forgiven(*self.cat, *self.strict, self.script)
                 && !any_strict(*self.strict, self.script)
         }
@@ -707,13 +791,14 @@ fn scan_at_r(
     cat: Catalog,
     rules: Seq<Rule>,
     strict: StrictHeads,
+    start: StartDir,
     sc: Script,
     i: Int,
     k: Int,
     c: Int,
 ) -> bool {
-    (st.ask != None) == ask_r_upto(cat, rules, strict, sc, i, k, c)
-        && st.cwd == cwd_upto(cat, sc, i, k, c)
+    (st.ask != None) == ask_r_upto(cat, rules, strict, start, sc, i, k, c)
+        && st.cwd == cwd_upto(cat, start, sc, i, k, c)
         && st.strict == strict_upto(strict, sc, i, k, c)
 }
 
@@ -749,12 +834,21 @@ fn scan_simple_r(
 
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(i@ < sc.items@.len() && link@ <= sc.items@[i@].rest@.len()))]
-#[cfg_attr(creusot, requires(scan_at_r(st, *cat, rules@, *strict, *sc, i@, link@, 0)))]
-#[cfg_attr(creusot, ensures(scan_at_r(result, *cat, rules@, *strict, *sc, i@, link@ + 1, 0)))]
+#[cfg_attr(creusot, requires(scan_at_r(st, *cat, rules@, *strict, start, *sc, i@, link@, 0)))]
+#[cfg_attr(creusot, ensures(scan_at_r(result, *cat, rules@, *strict, start, *sc, i@, link@ + 1, 0)))]
+#[cfg_attr(
+    not(creusot),
+    expect(unused_variables, reason = "start is only named by the contract")
+)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one parameter per input of the contract; a bundle struct would need its own spec"
+)]
 fn scan_pipeline_r(
     cat: &Catalog,
     rules: &[Rule],
     strict: &StrictHeads,
+    start: StartDir,
     sc: &Script,
     i: usize,
     link: usize,
@@ -771,7 +865,7 @@ fn scan_pipeline_r(
     let mut c: usize = 0;
     #[cfg_attr(creusot, variant(cmds@.len() - c@))]
     #[cfg_attr(creusot, invariant(c@ <= cmds@.len()))]
-    #[cfg_attr(creusot, invariant(scan_at_r(st, *cat, rules@, *strict, *sc, i@, link@, c@)))]
+    #[cfg_attr(creusot, invariant(scan_at_r(st, *cat, rules@, *strict, start, *sc, i@, link@, c@)))]
     while c < cmds.len() {
         let at = Addr {
             item: i,
@@ -782,8 +876,8 @@ fn scan_pipeline_r(
         #[cfg(creusot)]
         proof_assert! { valid_addr(*sc, at) && simple_at_l(*sc, at) == cmds@[c@] };
         #[cfg(creusot)]
-        proof_assert! { lemma_upto_step(*cat, rules@, *sc, at);
-        lemma_upto_step_r(*cat, rules@, *strict, *sc, at); true };
+        proof_assert! { lemma_upto_step(*cat, rules@, start, *sc, at);
+        lemma_upto_step_r(*cat, rules@, *strict, start, *sc, at); true };
         let r = scan_simple_r(cat, rules, strict, &cmds[c], at, c > 0, st.cwd);
         st = RScan {
             ask: st.ask.or(r.ask),
@@ -793,8 +887,8 @@ fn scan_pipeline_r(
         c += 1;
     }
     #[cfg(creusot)]
-    proof_assert! { lemma_upto_link(*cat, rules@, *sc, i@, link@);
-    lemma_upto_link_r(*cat, rules@, *strict, *sc, i@, link@); true };
+    proof_assert! { lemma_upto_link(*cat, rules@, start, *sc, i@, link@);
+    lemma_upto_link_r(*cat, rules@, *strict, start, *sc, i@, link@); true };
     st
 }
 
@@ -805,11 +899,13 @@ fn scan_pipeline_r(
 /// `Allow` only when every command is covered; `Relaxed` when some command
 /// is forgiven, no command is strict and nothing else asks.
 #[cfg_attr(creusot, check(terminates))]
-#[cfg_attr(creusot, ensures(rverdict_decision(result) == decision_relaxed(*cat, rules@, *strict, sc)))]
+#[cfg_attr(creusot, ensures(rverdict_decision(result)
+    == decision_relaxed(*cat, rules@, *strict, start, sc)))]
 #[cfg_attr(creusot, ensures(rverdict_script(result) == sc))]
 #[cfg_attr(creusot, ensures(match result {
-    RelaxedVerdict::Allow(a) => *a.witness.cat == *cat && *a.rules == rules@,
-    RelaxedVerdict::Relaxed(r) => *r.cat == *cat && *r.rules == rules@ && *r.strict == *strict,
+    RelaxedVerdict::Allow(a) => *a.witness.cat == *cat && *a.rules == rules@ && *a.start == start,
+    RelaxedVerdict::Relaxed(r) => *r.cat == *cat && *r.rules == rules@ && *r.strict == *strict
+        && *r.start == start,
     RelaxedVerdict::Ask(_, _) => true,
     RelaxedVerdict::Block(_, _) => true,
 }))]
@@ -822,19 +918,20 @@ pub fn decide_relaxed(
     cat: &Catalog,
     rules: &[Rule],
     strict: &StrictHeads,
+    start: StartDir,
     sc: Script,
 ) -> RelaxedVerdict {
     #[cfg(creusot)]
     let orig = snapshot!(sc);
-    let (sc, first) = match decide(cat, rules, sc) {
+    let (sc, first) = match decide(cat, rules, start, sc) {
         Verdict::Allow(a) => {
             #[cfg(creusot)]
-            proof_assert! { lemma_relaxed_le(*cat, rules@, *strict, *orig); true };
+            proof_assert! { lemma_relaxed_le(*cat, rules@, *strict, start, *orig); true };
             return RelaxedVerdict::Allow(a);
         }
         Verdict::Block(s, r) => {
             #[cfg(creusot)]
-            proof_assert! { lemma_relaxed_block(*cat, rules@, *strict, *orig); true };
+            proof_assert! { lemma_relaxed_block(*cat, rules@, *strict, start, *orig); true };
             return RelaxedVerdict::Block(s, r);
         }
         Verdict::Ask(s, r) => (s, r),
@@ -843,42 +940,44 @@ pub fn decide_relaxed(
     proof_assert! { sc == *orig };
     let mut st = RScan {
         ask: None,
-        cwd: false,
+        cwd: start.is_elsewhere(),
         strict: false,
     };
     #[cfg(creusot)]
-    proof_assert! { lemma_upto_ends(*cat, rules@, sc); lemma_upto_ends_r(*cat, rules@, *strict, sc); true };
+    proof_assert! { lemma_upto_ends(*cat, rules@, start, sc);
+    lemma_upto_ends_r(*cat, rules@, *strict, start, sc); true };
     let mut i: usize = 0;
     #[cfg_attr(creusot, variant(sc.items@.len() - i@))]
     #[cfg_attr(creusot, invariant(i@ <= sc.items@.len()))]
-    #[cfg_attr(creusot, invariant(scan_at_r(st, *cat, rules@, *strict, sc, i@, 0, 0)))]
+    #[cfg_attr(creusot, invariant(scan_at_r(st, *cat, rules@, *strict, start, sc, i@, 0, 0)))]
     while i < sc.items.len() {
-        st = scan_pipeline_r(cat, rules, strict, &sc, i, 0, st);
+        st = scan_pipeline_r(cat, rules, strict, start, &sc, i, 0, st);
         let mut k: usize = 0;
         #[cfg_attr(creusot, variant(sc.items@[i@].rest@.len() - k@))]
         #[cfg_attr(creusot, invariant(k@ <= sc.items@[i@].rest@.len()))]
-        #[cfg_attr(creusot, invariant(scan_at_r(st, *cat, rules@, *strict, sc, i@, k@ + 1, 0)))]
+        #[cfg_attr(creusot, invariant(scan_at_r(st, *cat, rules@, *strict, start, sc, i@, k@ + 1, 0)))]
         while k < sc.items[i].rest.len() {
-            st = scan_pipeline_r(cat, rules, strict, &sc, i, k + 1, st);
+            st = scan_pipeline_r(cat, rules, strict, start, &sc, i, k + 1, st);
             k += 1;
         }
         #[cfg(creusot)]
-        proof_assert! { lemma_upto_item(*cat, rules@, sc, i@);
-        lemma_upto_item_r(*cat, rules@, *strict, sc, i@); true };
+        proof_assert! { lemma_upto_item(*cat, rules@, start, sc, i@);
+        lemma_upto_item_r(*cat, rules@, *strict, start, sc, i@); true };
         i += 1;
     }
     #[cfg(creusot)]
-    proof_assert! { lemma_upto_ends(*cat, rules@, sc); lemma_upto_ends_r(*cat, rules@, *strict, sc); true };
+    proof_assert! { lemma_upto_ends(*cat, rules@, start, sc);
+    lemma_upto_ends_r(*cat, rules@, *strict, start, sc); true };
     if st.strict {
         #[cfg(creusot)]
-        proof_assert! { lemma_relaxed_exact(*cat, rules@, *strict, sc); true };
+        proof_assert! { lemma_relaxed_exact(*cat, rules@, *strict, start, sc); true };
         return RelaxedVerdict::Ask(sc, first);
     }
     if let Some(r) = st.ask {
         return RelaxedVerdict::Ask(sc, r);
     }
     #[cfg(creusot)]
-    proof_assert! { lemma_ask_dropped_is_forgiven(*cat, rules@, *strict, sc); true };
+    proof_assert! { lemma_ask_dropped_is_forgiven(*cat, rules@, *strict, start, sc); true };
     RelaxedVerdict::Relaxed(Relaxed {
         _sealed: (),
         script: sc,
@@ -888,12 +987,14 @@ pub fn decide_relaxed(
         rules: snapshot!(rules@),
         #[cfg(creusot)]
         strict: snapshot!(*strict),
+        #[cfg(creusot)]
+        start: snapshot!(start),
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{RelaxedVerdict, StrictHeads, canon, decide_relaxed};
+    use super::{RelaxedVerdict, StartDir, StrictHeads, canon, decide_relaxed};
     use crate::ast::{AndOr, Part, Pipeline, Script, Simple, Word};
     use crate::catalog::{Catalog, Cwd, DashDash, Grammar, Order, PlusWords, Role, Row, RunsCode};
     use crate::decision::Decision;
@@ -970,7 +1071,7 @@ mod tests {
         let cat = catalog();
         let st = heads(&["git", "gh", "rm"]);
         let r = rules();
-        let go = |ws: &[&str]| decide_relaxed(&cat, &r, &st, script(ws));
+        let go = |ws: &[&str]| decide_relaxed(&cat, &r, &st, StartDir::Project, script(ws));
         assert!(matches!(go(&["ls"]), RelaxedVerdict::Allow(_)));
         assert!(matches!(
             go(&["pnpm", "install"]),
@@ -981,5 +1082,33 @@ mod tests {
         assert!(matches!(go(&["ghq", "get"]), RelaxedVerdict::Ask(..)));
         assert!(matches!(go(&["ls", "--bogus"]), RelaxedVerdict::Ask(..)));
         assert!(matches!(go(&["rm", "x"]), RelaxedVerdict::Block(..)));
+    }
+
+    #[test]
+    fn elsewhere_asks_for_a_covered_relative_path_and_keeps_the_rest() {
+        let cat = catalog();
+        let st = heads(&["git", "gh", "rm"]);
+        let r = rules();
+        let at = |start: StartDir, ws: &[&str]| decide_relaxed(&cat, &r, &st, start, script(ws));
+        assert!(matches!(
+            at(StartDir::Project, &["ls", "x"]),
+            RelaxedVerdict::Allow(_)
+        ));
+        assert!(matches!(
+            at(StartDir::Elsewhere, &["ls", "x"]),
+            RelaxedVerdict::Ask(..)
+        ));
+        assert!(matches!(
+            at(StartDir::Elsewhere, &["ls", "/x"]),
+            RelaxedVerdict::Allow(_)
+        ));
+        assert!(matches!(
+            at(StartDir::Elsewhere, &["pnpm", "install"]),
+            RelaxedVerdict::Relaxed(_)
+        ));
+        assert!(matches!(
+            at(StartDir::Elsewhere, &["rm", "x"]),
+            RelaxedVerdict::Block(..)
+        ));
     }
 }

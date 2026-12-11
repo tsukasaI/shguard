@@ -131,6 +131,30 @@ one, in the same command line:
 A `cd` later in the line does not reach back: `git status; cd /tmp/x` is
 Allow.
 
+In Claude Code the `cd` of one Bash call carries over to the next, so a call
+that does not start at the project root is decided as if a `cd` had already
+run on its line: relative path words and `cwd_sensitive` rows are Ask
+(`rm -rf objects refs` or `git status` after an earlier `cd .git`). A call
+starts at the project root when the hook input's `cwd` and the
+`CLAUDE_PROJECT_DIR` environment variable are both absolute paths and either
+
+- name the same directory once resolved (a symlink to the project counts), or
+- `cwd` holds a `.git` file of one `gitdir: <common>/worktrees/<name>` line
+  whose `<common>` is the project's own git directory: a worktree of the
+  same repository. A submodule (`gitdir` under `.git/modules/`) does not
+  count.
+
+Everything else is Ask: a subdirectory, `.git`, `.claude`, a nested
+repository, an unrelated directory, a missing or unreadable `cwd`, a missing
+or empty `CLAUDE_PROJECT_DIR`. A `cd` to the project's absolute path is
+Allow, so the agent can return to the root. Block decisions do not change.
+
+Limits: the `.git` file is not authenticated, so a forged one makes another
+directory look like a worktree; the directory can be swapped between the
+check and the run; and a caller that sends no `cwd`, or runs the hook without
+`CLAUDE_PROJECT_DIR`, gets Ask for every relative path and `cwd_sensitive`
+row.
+
 ## Config
 
 ```toml

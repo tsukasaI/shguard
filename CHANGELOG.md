@@ -4,6 +4,18 @@
 
 ### Changed
 
+- A call that does not start at the project root is decided as if a `cd` had
+  already run on its line: relative path words and `cwd_sensitive` rows are
+  Ask. The `cd` of one Claude Code Bash call carries over to the next, so
+  `rm -rf objects refs` after a separate `cd .git` was Allow. The hook reads
+  the input's `cwd` (a `cwd` that is not a string is malformed) and
+  `CLAUDE_PROJECT_DIR`; a call starts at the project root when both name the
+  same directory, or `cwd` is a linked worktree of the project's repository.
+  Without `cwd` or `CLAUDE_PROJECT_DIR` every relative path is Ask. A forged
+  `.git` file can make another directory look like a worktree, and the
+  directory can be swapped between the check and the run. `cd` to the
+  project's absolute path is Allow. Block decisions are unchanged. The
+  kernel's `decide` and `decide_relaxed` take a `StartDir`.
 - With a user `[[row]]` under an embedded one (`["ls", "x"]`), `ls x` is now
   logged as `allow_user_row` with the user-row reason; it was `allow`. The
   decision is unchanged.

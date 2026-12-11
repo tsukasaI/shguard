@@ -3,6 +3,7 @@ use std::process::{Command, Output, Stdio};
 
 use serde_json::Value;
 use shguard::catalog::{EMBEDDED, Loaded, load};
+use shguard_kernel::decide::StartDir;
 use shguard_kernel::decision::Decision;
 
 pub fn embedded() -> Loaded {
@@ -16,7 +17,7 @@ pub fn decide(l: &Loaded, cmd: &str) -> Decision {
     let Ok(script) = shguard_syntax::parse(cmd.as_bytes()) else {
         panic!("`{cmd}` is outside the subset");
     };
-    shguard_kernel::decide::decide(&l.catalog, &l.rules, script).decision()
+    shguard_kernel::decide::decide(&l.catalog, &l.rules, StartDir::Project, script).decision()
 }
 
 pub fn assert_all(cmds: &[&str], want: Decision) {
@@ -141,15 +142,27 @@ pub fn assert_rows_covered(source: &str, cmds: &[&str], exempt: &[&[&str]]) {
     }
 }
 
+/// A real directory that `bash` uses as the call's `cwd` and `spawn` as
+/// `CLAUDE_PROJECT_DIR`, so the call starts at the project root.
+pub const PROJECT: &str = env!("CARGO_MANIFEST_DIR");
+
 pub fn bash(command: &str) -> Vec<u8> {
-    serde_json::json!({ "tool_name": "Bash", "tool_input": { "command": command } })
+    bash_in(command, PROJECT)
+}
+
+pub fn bash_in(command: &str, cwd: &str) -> Vec<u8> {
+    serde_json::json!({ "tool_name": "Bash", "tool_input": { "command": command }, "cwd": cwd })
         .to_string()
         .into_bytes()
 }
 
 /// Does not isolate the child from the developer's environment: the caller
-/// must set or remove both `HOME` and `SHGUARD_CONFIG`.
+/// must set or remove both `HOME` and `SHGUARD_CONFIG`. `CLAUDE_PROJECT_DIR`
+/// is `PROJECT` unless the caller set or removed it.
 pub fn spawn(mut cmd: Command, stdin: &[u8]) -> Output {
+    if !cmd.get_envs().any(|(k, _)| k == "CLAUDE_PROJECT_DIR") {
+        cmd.env("CLAUDE_PROJECT_DIR", PROJECT);
+    }
     let Ok(mut child) = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

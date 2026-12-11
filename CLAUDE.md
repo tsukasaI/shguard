@@ -26,6 +26,15 @@ no `=` name. It holds under one more assumption:
 
 Block is never relaxed, and a row-covered command keeps its decision.
 
+Every Allow of a relative path word or a `cwd_sensitive` row also rests on
+one more assumption, about where the call starts:
+
+- P5: the hook input's `cwd` and `CLAUDE_PROJECT_DIR` are honest and the
+  directory is not swapped before the command runs. A call starts at the
+  project root only when they name the same directory or `cwd` is a linked
+  worktree of the project's repository (`src/start_dir.rs`); anything else
+  decides as if a `cd` had already run. A forged `.git` file defeats it.
+
 Allow is NOT "safe". Never write docs, messages or tests that say it is.
 Unknown input is Ask; the old engine's Allow-by-default is gone (legacy code is
 at tag `legacy-v0.9.5`).

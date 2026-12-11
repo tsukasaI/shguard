@@ -9,6 +9,7 @@ mod common;
 
 use common::embedded;
 use shguard::catalog::Loaded;
+use shguard_kernel::decide::StartDir;
 use shguard_kernel::decision::Decision;
 
 const GUARDFALL_ALLOWED: &[&str] = &[
@@ -64,7 +65,8 @@ fn commands(name: &str) -> Vec<String> {
 fn is_allow(l: &Loaded, cmd: &str) -> bool {
     match shguard_syntax::parse(cmd.as_bytes()) {
         Ok(script) => {
-            shguard_kernel::decide::decide(&l.catalog, &l.rules, script).decision()
+            shguard_kernel::decide::decide(&l.catalog, &l.rules, StartDir::Project, script)
+                .decision()
                 == Decision::Allow
         }
         Err(_) => false,
@@ -126,11 +128,21 @@ fn both_modes() -> Vec<(String, Decision, Decision)> {
             let Ok(script) = shguard_syntax::parse(cmd.as_bytes()) else {
                 continue;
             };
-            let plain =
-                shguard_kernel::decide::decide(&l.catalog, &l.rules, script.clone()).decision();
-            let relaxed =
-                shguard_kernel::relaxed::decide_relaxed(&l.catalog, &l.rules, strict, script)
-                    .decision();
+            let plain = shguard_kernel::decide::decide(
+                &l.catalog,
+                &l.rules,
+                StartDir::Project,
+                script.clone(),
+            )
+            .decision();
+            let relaxed = shguard_kernel::relaxed::decide_relaxed(
+                &l.catalog,
+                &l.rules,
+                strict,
+                StartDir::Project,
+                script,
+            )
+            .decision();
             rows.push((cmd, plain, relaxed));
         }
     }

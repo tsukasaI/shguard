@@ -107,6 +107,19 @@ recorded, not hidden.
   `ls`, `grep`, `rg`, `tokei`, `eza` and `tree` rows, because with no path
   word they read or list the new directory (`cd /Users/me && rg -e x`).
   Only `cd` is tracked; `pushd`, `popd` and `env -C` have no row and are Ask.
+  In Claude Code a `cd` also carries over to the next Bash call, so a call
+  that does not start at the project root is decided as if a `cd` had already
+  run on its line (`cd .git`, then `rm -rf objects refs` in a later call).
+  The start is the project root when the input's `cwd` and
+  `CLAUDE_PROJECT_DIR` are absolute and name the same directory, or `cwd` is
+  a linked worktree of the project's repository (its `.git` file reads
+  `gitdir: <common>/worktrees/<name>` and `<common>` is the project's git
+  directory); every I/O error, a missing `cwd` or a missing variable is Ask.
+  A forged `.git` file makes another directory look like a worktree, the
+  directory can be swapped between the check and the run, and a caller that
+  sends no `cwd` or no `CLAUDE_PROJECT_DIR` gets Ask for relative paths and
+  `cwd_sensitive` rows. A `cd` to the project's absolute path is Allow and
+  returns to the root.
 - **Credential files.** `cat`, `head`, `tail`, `grep`, `rg`, `wc`, `sort`,
   `cp`, `uniq` and every `git` row are Ask on a path with a credential
   segment anywhere in it (`.ssh`, `.aws`, `.config/gh`, `.netrc`, `.env`,
