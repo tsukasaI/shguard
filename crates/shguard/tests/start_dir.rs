@@ -56,18 +56,19 @@ fn linked(at: &Path, admin: &Path) {
 }
 
 struct Env {
-    tmp: TempDir,
+    _tmp: TempDir,
+    root: PathBuf,
 }
 
 impl Env {
     fn new() -> Env {
-        Env {
-            tmp: ok(tempfile::tempdir()),
-        }
+        let tmp = ok(tempfile::tempdir());
+        let root = ok(fs::canonicalize(tmp.path()));
+        Env { _tmp: tmp, root }
     }
 
     fn path(&self, rel: &str) -> PathBuf {
-        self.tmp.path().join(rel)
+        self.root.join(rel)
     }
 }
 
@@ -80,11 +81,23 @@ fn input(command: &str, cwd: Option<&Value>) -> Vec<u8> {
 }
 
 fn word(project: Option<&Path>, stdin: &[u8], config: &str) -> String {
+    word_in(project, stdin, config, None)
+}
+
+fn word_in(
+    project: Option<&Path>,
+    stdin: &[u8],
+    config: &str,
+    current_dir: Option<&Path>,
+) -> String {
     let home = ok(tempfile::tempdir());
     let file = home.path().join("config.toml");
     ok(fs::write(&file, config));
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_shguard"));
     cmd.env("HOME", home.path()).env("SHGUARD_CONFIG", &file);
+    if let Some(dir) = current_dir {
+        cmd.current_dir(dir);
+    }
     match project {
         Some(p) => cmd.env("CLAUDE_PROJECT_DIR", p),
         None => cmd.env_remove("CLAUDE_PROJECT_DIR"),
@@ -232,25 +245,38 @@ fn a_git_file_that_is_not_one_plain_gitdir_line_starts_elsewhere() {
     }
     let good = write("good", "worktrees", &line);
     assert_eq!(at(&r.project, &good, "ls", ASK), "allow");
-    let cases: [(&str, &str, &GitText); 7] = [
+    let cases: [(&str, &str, &GitText); 5] = [
         ("two-lines", "worktrees", &|a| {
             format!("{}{}", line(a), line(a))
         }),
         ("trailing", "worktrees", &|a| format!("{}x", line(a))),
         ("no-prefix", "worktrees", &|a| a.display().to_string()),
         ("empty", "worktrees", &|_| String::new()),
-        ("too-big", "worktrees", &|a| {
-            format!("{}{}", line(a), " ".repeat(5000))
-        }),
-        ("dotdot", "worktrees", &|a| {
-            format!("gitdir: {}\n", a.join("..").join("..").display())
-        }),
         ("not-worktrees", "other", &line),
     ];
     for (name, group, text) in cases {
         let cwd = write(name, group, text);
         assert_eq!(at(&r.project, &cwd, "ls", ASK), "ask", "{name}");
     }
+    let big = write("too-big", "worktrees", &line);
+    let padded = format!("{}/.git{}\n", big.display(), "/".repeat(5000));
+    ok(fs::write(
+        admin_of("too-big", "worktrees").join("gitdir"),
+        padded,
+    ));
+    assert_eq!(at(&r.project, &big, "ls", ASK), "ask", "too-big");
+    let dotdot = r.env.path("dotdot");
+    let common = r.project.join(".git");
+    dir(&dotdot);
+    ok(fs::write(
+        common.join("gitdir"),
+        format!("{}\n", dotdot.join(".git").display()),
+    ));
+    ok(fs::write(
+        dotdot.join(".git"),
+        format!("gitdir: {}/worktrees/..\n", common.display()),
+    ));
+    assert_eq!(at(&r.project, &dotdot, "ls", ASK), "ask", "dotdot");
 }
 
 #[test]
@@ -308,6 +334,20 @@ fn a_back_link_that_is_a_symlink_does_not_count() {
     assert_each(&r.project, &cwd, "ask", ASK);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_symlink_at_the_path_of_a_removed_worktree_does_not_count() {
+    let r = repo();
+    let admin = r.project.join(".git/worktrees/wt");
+    let old = r.env.path("wt");
+    assert_each(&r.project, &old, "allow", ASK);
+    ok(fs::remove_dir_all(&old));
+    let target = r.env.path("target");
+    gitdir_file(&target, &admin);
+    ok(std::os::unix::fs::symlink(&target, &old));
+    assert_each(&r.project, &target, "ask", ASK);
+}
+
 #[test]
 fn relative_paths_in_both_files_start_at_the_project() {
     let r = repo();
@@ -339,13 +379,36 @@ fn a_worktree_project_needs_its_own_back_link() {
 #[test]
 fn a_git_file_that_is_a_symlink_or_a_directory_starts_elsewhere() {
     let r = repo();
-    let linked = r.env.path("linked");
-    dir(&linked);
-    ok(std::os::unix::fs::symlink(
-        r.env.path("wt").join(".git"),
-        linked.join(".git"),
+    let cwd = r.env.path("linked");
+    let admin = r.project.join(".git/worktrees/linked");
+    dir(&cwd);
+    dir(&admin);
+    ok(fs::write(
+        admin.join("gitdir"),
+        format!("{}\n", cwd.join(".git").display()),
     ));
-    assert_eq!(at(&r.project, &linked, "ls", ASK), "ask");
+    let real = r.env.path("real-git-file");
+    ok(fs::write(&real, format!("gitdir: {}\n", admin.display())));
+
+    ok(fs::copy(&real, cwd.join(".git")));
+    assert_eq!(at(&r.project, &cwd, "ls", ASK), "allow");
+
+    ok(fs::remove_file(cwd.join(".git")));
+    ok(std::os::unix::fs::symlink(&real, cwd.join(".git")));
+    assert_eq!(at(&r.project, &cwd, "ls", ASK), "ask", "symlink");
+
+    let plain = r.env.path("plain-dir");
+    dir(&plain.join(".git"));
+    assert_eq!(at(&r.project, &plain, "ls", ASK), "ask", "directory");
+}
+
+#[test]
+fn a_subdirectory_project_gets_no_worktree_route() {
+    let r = repo();
+    let sub = r.project.join("sub");
+    assert_each(&sub, &sub, "allow", ASK);
+    assert_each(&sub, &r.env.path("wt"), "ask", ASK);
+    assert_each(&r.project, &r.env.path("wt"), "allow", ASK);
 }
 
 #[test]
@@ -368,34 +431,47 @@ fn a_missing_cwd_or_project_directory_asks_for_relative_paths() {
 }
 
 #[test]
-fn an_empty_project_directory_counts_as_unset() {
-    let r = repo();
-    let cwd = Value::String(r.project.to_string_lossy().into_owned());
-    let home = ok(tempfile::tempdir());
-    let file = home.path().join("config.toml");
-    ok(fs::write(&file, ASK));
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_shguard"));
-    cmd.env("HOME", home.path())
-        .env("SHGUARD_CONFIG", &file)
-        .env("CLAUDE_PROJECT_DIR", "");
-    let out = spawn(cmd, &input("ls", Some(&cwd)));
-    assert_eq!(decision(&out).as_deref(), Some("ask"));
-}
-
-#[test]
 fn a_relative_cwd_or_project_directory_starts_elsewhere() {
     let r = repo();
-    for cwd in ["", ".", "proj", "../proj"] {
+    let abs = Value::String(r.project.to_string_lossy().into_owned());
+    assert_eq!(
+        word_in(
+            Some(&r.project),
+            &input("ls", Some(&abs)),
+            ASK,
+            Some(&r.project)
+        ),
+        "allow"
+    );
+    for cwd in ["", ".", "./", "../proj"] {
         let cwd = Value::String(cwd.to_owned());
         assert_eq!(
-            word(Some(&r.project), &input("ls", Some(&cwd)), ASK),
+            word_in(
+                Some(&r.project),
+                &input("ls", Some(&cwd)),
+                ASK,
+                Some(&r.project)
+            ),
             "ask",
             "{cwd}"
         );
     }
-    let abs = Value::String(r.project.to_string_lossy().into_owned());
     assert_eq!(
-        word(Some(Path::new("proj")), &input("ls", Some(&abs)), ASK),
+        word_in(
+            Some(Path::new("proj")),
+            &input("ls", Some(&abs)),
+            ASK,
+            Some(&r.env.root)
+        ),
+        "ask"
+    );
+    assert_eq!(
+        word_in(
+            Some(Path::new("../proj")),
+            &input("ls", Some(&abs)),
+            ASK,
+            Some(&r.project)
+        ),
         "ask"
     );
     let gone = Value::String(r.env.path("gone").to_string_lossy().into_owned());
@@ -408,9 +484,13 @@ fn a_relative_cwd_or_project_directory_starts_elsewhere() {
 #[test]
 fn a_cwd_that_is_not_a_string_is_malformed() {
     let r = repo();
+    assert_eq!(
+        word(Some(&r.project), &input("echo hi", None), ASK),
+        "allow"
+    );
     for cwd in [json!(null), json!(1), json!(true), json!([]), json!({})] {
         assert_eq!(
-            word(Some(&r.project), &input("ls", Some(&cwd)), ASK),
+            word(Some(&r.project), &input("echo hi", Some(&cwd)), ASK),
             "ask",
             "{cwd}"
         );

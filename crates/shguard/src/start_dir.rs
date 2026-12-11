@@ -3,8 +3,8 @@
 
 use std::ffi::OsStr;
 use std::fs;
-use std::io::{ErrorKind, Read};
-use std::path::{Path, PathBuf};
+use std::io::Read;
+use std::path::{Component, Path, PathBuf};
 
 use shguard_kernel::decide::StartDir;
 
@@ -12,9 +12,11 @@ const GIT_FILE_CAP: usize = 4096;
 const GITDIR_PREFIX: &str = "gitdir: ";
 
 /// `Project` only when `cwd` is the project directory, or a linked worktree
-/// of the repository that holds it. A worktree needs both its `.git` file and
-/// git's back-link in `<common>/worktrees/<name>/gitdir`; someone who can
-/// write inside the project's own `.git/worktrees/` can still forge one.
+/// of the repository whose `.git` is directly in the project directory. A
+/// worktree needs both its `.git` file and git's back-link in
+/// `<common>/worktrees/<name>/gitdir`, whose recorded path is compared as
+/// written: a worktree whose recorded path crosses a symlink asks. Someone who
+/// can write inside the project's own `.git/worktrees/` can still forge one.
 #[must_use]
 pub fn resolve(cwd: Option<&str>, project: Option<&Path>) -> StartDir {
     let (Some(cwd), Some(project)) = (cwd, project) else {
@@ -66,9 +68,8 @@ fn worktree_common(dir: &Path) -> Option<PathBuf> {
     fs::canonicalize(worktrees.parent()?).ok()
 }
 
-/// Git's back-link: `admin/gitdir` is one line naming the worktree's `.git`
-/// file (relative to `admin` when not absolute), and its canonical parent is
-/// `dir`. A copied or hand-written `.git` file has no such link.
+// The recorded path is compared with `dir`, never resolved: a symlink put at
+// the path of a removed worktree would otherwise pass its target as `dir`.
 fn names_back(admin: &Path, dir: &Path) -> bool {
     let Some(text) = read_git_file(&admin.join("gitdir")) else {
         return false;
@@ -77,31 +78,41 @@ fn names_back(admin: &Path, dir: &Path) -> bool {
     if line.is_empty() || line.contains('\n') {
         return false;
     }
-    let file = admin.join(line);
-    if file.file_name() != Some(OsStr::new(".git")) {
-        return false;
-    }
-    let Some(parent) = file.parent() else {
-        return false;
+    let recorded = if Path::new(line).is_absolute() {
+        PathBuf::from(line)
+    } else {
+        let Ok(admin) = fs::canonicalize(admin) else {
+            return false;
+        };
+        lexically_normal(&admin.join(line))
     };
-    fs::canonicalize(parent).is_ok_and(|p| p == dir)
+    recorded.file_name() == Some(OsStr::new(".git")) && recorded.parent() == Some(dir)
 }
 
-/// The common git directory of the repository that holds `project`: the first
-/// `.git` found walking up, itself when a directory, or through its `gitdir:`
-/// line when a file.
-fn project_common(project: &Path) -> Option<PathBuf> {
-    for dir in project.ancestors() {
-        let git = dir.join(".git");
-        match fs::symlink_metadata(&git) {
-            Ok(meta) if meta.is_dir() => return fs::canonicalize(&git).ok(),
-            Ok(meta) if meta.is_file() => return worktree_common(dir),
-            Ok(_) => return None,
-            Err(e) if e.kind() == ErrorKind::NotFound => {}
-            Err(_) => return None,
+fn lexically_normal(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::Prefix(_) | Component::RootDir | Component::Normal(_) => out.push(part),
         }
     }
-    None
+    out
+}
+
+fn project_common(project: &Path) -> Option<PathBuf> {
+    let git = project.join(".git");
+    let meta = fs::symlink_metadata(&git).ok()?;
+    if meta.is_dir() {
+        fs::canonicalize(&git).ok()
+    } else if meta.is_file() {
+        worktree_common(project)
+    } else {
+        None
+    }
 }
 
 /// The text of a regular file of at most `GIT_FILE_CAP` bytes. The type is
