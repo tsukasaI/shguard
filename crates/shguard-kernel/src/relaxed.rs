@@ -21,20 +21,20 @@ use crate::argv::word_view;
 #[cfg(creusot)]
 use crate::argv::{has_opaque, lit_prefix};
 use crate::ast::{Script, Simple, Word};
-use crate::bytes::{SLASH, UPPER_A, UPPER_Z, bytes_eq, fold_ascii, starts_with};
+use crate::bytes::{SLASH, UPPER_A, UPPER_Z, bytes_eq, fold_ascii, has_nonascii, starts_with};
 #[cfg(creusot)]
-use crate::bytes::{fold_l, lemma_sub_snoc};
+use crate::bytes::{fold_l, has_nonascii_l, is_prefix, lemma_sub_snoc};
 use crate::catalog::{Catalog, Row};
 #[cfg(creusot)]
 use crate::classify::covered_simple;
 use crate::classify::{SimpleClass, classify_simple};
-use crate::decide::{Allowed, Scan, Verdict, decide, has_nonascii, scan_simple};
+use crate::decide::{Allowed, Scan, Verdict, decide, scan_simple};
 #[cfg(creusot)]
 use crate::decide::{
-    any_ask, any_block, cmd_ask, cwd_upto, decision_of, has_nonascii_l, hits_at, is_prefix,
-    lemma_hit_finding, lemma_same_cmd, lemma_upto_ends, lemma_upto_item, lemma_upto_link,
-    lemma_upto_step, no_hits, no_path_fail, path_fails_at, pipe_len, pos_before, sel_cwd, sel_hit,
-    sel_path_fail, verdict_decision, verdict_script,
+    any_ask, any_block, cmd_ask, cwd_upto, decision_of, hits_at, lemma_hit_finding, lemma_same_cmd,
+    lemma_upto_ends, lemma_upto_item, lemma_upto_link, lemma_upto_step, no_hits, no_path_fail,
+    path_fails_at, pipe_len, pos_before, sel_cwd, sel_hit, sel_path_fail, verdict_decision,
+    verdict_script,
 };
 use crate::decision::Decision;
 #[cfg(creusot)]
