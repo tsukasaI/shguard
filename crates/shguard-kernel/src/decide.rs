@@ -32,7 +32,27 @@ use crate::verdict::{Addr, Reason, UnknownKind};
 #[cfg(creusot)]
 use crate::verdict::{simple_at_l, valid_addr};
 #[cfg(creusot)]
-use creusot_std::prelude::*;
+use creusot_std::prelude::{Clone, PartialEq, *};
+
+/// Where the call starts. `Elsewhere` is decided as if a `cd` had already run
+/// on the line, so relative paths and `cwd_sensitive` rows ask.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(creusot, derive(DeepModel))]
+pub enum StartDir {
+    Project,
+    Elsewhere,
+}
+
+impl StartDir {
+    #[cfg_attr(creusot, check(terminates))]
+    #[cfg_attr(creusot, ensures(result == (self == StartDir::Elsewhere)))]
+    pub(crate) fn is_elsewhere(self) -> bool {
+        match self {
+            StartDir::Project => false,
+            StartDir::Elsewhere => true,
+        }
+    }
+}
 
 #[cfg(creusot)]
 #[logic(open(crate))]
@@ -86,17 +106,18 @@ pub fn pos_before(b: Addr, i: Int, k: Int, c: Int) -> bool {
 
 #[cfg(creusot)]
 #[logic(open(crate))]
-pub fn cwd_upto(cat: Catalog, sc: Script, i: Int, k: Int, c: Int) -> bool {
+pub fn cwd_upto(cat: Catalog, start: StartDir, sc: Script, i: Int, k: Int, c: Int) -> bool {
     pearlite! {
-        exists<b: Addr> valid_addr(sc, b) && pos_before(b, i, k, c)
-            && sel_cwd(cat.rows@, simple_at_l(sc, b).words@)
+        start == StartDir::Elsewhere
+            || exists<b: Addr> valid_addr(sc, b) && pos_before(b, i, k, c)
+                && sel_cwd(cat.rows@, simple_at_l(sc, b).words@)
     }
 }
 
 #[cfg(creusot)]
 #[logic(open(crate))]
-pub fn cwd_before(cat: Catalog, sc: Script, a: Addr) -> bool {
-    pearlite! { cwd_upto(cat, sc, a.item@, a.link@, a.cmd@) }
+pub fn cwd_before(cat: Catalog, start: StartDir, sc: Script, a: Addr) -> bool {
+    pearlite! { cwd_upto(cat, start, sc, a.item@, a.link@, a.cmd@) }
 }
 
 #[cfg(creusot)]
@@ -109,10 +130,10 @@ pub fn hits_at(cat: Catalog, rule: Rule, sc: Script, a: Addr) -> bool {
 
 #[cfg(creusot)]
 #[logic(open(crate))]
-pub fn path_fails_at(cat: Catalog, sc: Script, a: Addr) -> bool {
+pub fn path_fails_at(cat: Catalog, start: StartDir, sc: Script, a: Addr) -> bool {
     pearlite! {
         valid_addr(sc, a)
-            && sel_path_fail(cat.rows@, simple_at_l(sc, a).words@, cwd_before(cat, sc, a))
+            && sel_path_fail(cat.rows@, simple_at_l(sc, a).words@, cwd_before(cat, start, sc, a))
     }
 }
 
@@ -127,10 +148,10 @@ pub fn cmd_block(cat: Catalog, rules: Seq<Rule>, sc: Script, a: Addr) -> bool {
 
 #[cfg(creusot)]
 #[logic(open(crate))]
-pub fn cmd_ask(cat: Catalog, rules: Seq<Rule>, sc: Script, a: Addr) -> bool {
+pub fn cmd_ask(cat: Catalog, rules: Seq<Rule>, start: StartDir, sc: Script, a: Addr) -> bool {
     pearlite! {
         (valid_addr(sc, a) && !covered_simple(cat, simple_at_l(sc, a)))
-            || path_fails_at(cat, sc, a)
+            || path_fails_at(cat, start, sc, a)
             || exists<r> 0 <= r && r < rules.len() && rules[r].outcome == Outcome::Ask
                 && hits_at(cat, rules[r], sc, a)
     }
@@ -146,9 +167,18 @@ pub fn block_upto(cat: Catalog, rules: Seq<Rule>, sc: Script, i: Int, k: Int, c:
 
 #[cfg(creusot)]
 #[logic(open(crate))]
-pub fn ask_upto(cat: Catalog, rules: Seq<Rule>, sc: Script, i: Int, k: Int, c: Int) -> bool {
+pub fn ask_upto(
+    cat: Catalog,
+    rules: Seq<Rule>,
+    start: StartDir,
+    sc: Script,
+    i: Int,
+    k: Int,
+    c: Int,
+) -> bool {
     pearlite! {
-        exists<b: Addr> valid_addr(sc, b) && pos_before(b, i, k, c) && cmd_ask(cat, rules, sc, b)
+        exists<b: Addr> valid_addr(sc, b) && pos_before(b, i, k, c)
+            && cmd_ask(cat, rules, start, sc, b)
     }
 }
 
@@ -160,16 +190,16 @@ pub fn any_block(cat: Catalog, rules: Seq<Rule>, sc: Script) -> bool {
 
 #[cfg(creusot)]
 #[logic(open(crate))]
-pub fn any_ask(cat: Catalog, rules: Seq<Rule>, sc: Script) -> bool {
-    pearlite! { exists<a: Addr> cmd_ask(cat, rules, sc, a) }
+pub fn any_ask(cat: Catalog, rules: Seq<Rule>, start: StartDir, sc: Script) -> bool {
+    pearlite! { exists<a: Addr> cmd_ask(cat, rules, start, sc, a) }
 }
 
 #[cfg(creusot)]
 #[logic(open(crate))]
-pub fn decision_of(cat: Catalog, rules: Seq<Rule>, sc: Script) -> Decision {
+pub fn decision_of(cat: Catalog, rules: Seq<Rule>, start: StartDir, sc: Script) -> Decision {
     if any_block(cat, rules, sc) {
         Decision::Block
-    } else if any_ask(cat, rules, sc) {
+    } else if any_ask(cat, rules, start, sc) {
         Decision::Ask
     } else {
         Decision::Allow
@@ -186,39 +216,39 @@ pub fn no_hits(cat: Catalog, rules: Seq<Rule>, sc: Script) -> bool {
 
 #[cfg(creusot)]
 #[logic(open(crate))]
-pub fn no_path_fail(cat: Catalog, sc: Script) -> bool {
-    pearlite! { forall<a: Addr> !path_fails_at(cat, sc, a) }
+pub fn no_path_fail(cat: Catalog, start: StartDir, sc: Script) -> bool {
+    pearlite! { forall<a: Addr> !path_fails_at(cat, start, sc, a) }
 }
 
 #[cfg(creusot)]
 #[logic]
 #[requires(forall<i> 0 <= i && i < r.len() ==> exists<j> 0 <= j && j < r2.len() && r2[j] == r[i])]
-#[ensures(le(decision_of(c, r, s), decision_of(c, r2, s)))]
-pub fn lemma_decide_monotone(c: Catalog, r: Seq<Rule>, r2: Seq<Rule>, s: Script) {
-    lemma_cmd_monotone(c, r, r2, s)
+#[ensures(le(decision_of(c, r, start, s), decision_of(c, r2, start, s)))]
+pub fn lemma_decide_monotone(c: Catalog, r: Seq<Rule>, r2: Seq<Rule>, start: StartDir, s: Script) {
+    lemma_cmd_monotone(c, r, r2, start, s)
 }
 
 #[cfg(creusot)]
 #[logic]
 #[requires(forall<i> 0 <= i && i < r.len() ==> exists<j> 0 <= j && j < r2.len() && r2[j] == r[i])]
 #[ensures(forall<a: Addr> cmd_block(c, r, s, a) ==> cmd_block(c, r2, s, a))]
-#[ensures(forall<a: Addr> cmd_ask(c, r, s, a) ==> cmd_ask(c, r2, s, a))]
-pub fn lemma_cmd_monotone(c: Catalog, r: Seq<Rule>, r2: Seq<Rule>, s: Script) {}
+#[ensures(forall<a: Addr> cmd_ask(c, r, start, s, a) ==> cmd_ask(c, r2, start, s, a))]
+pub fn lemma_cmd_monotone(c: Catalog, r: Seq<Rule>, r2: Seq<Rule>, start: StartDir, s: Script) {}
 
 #[cfg(creusot)]
 #[logic]
-#[ensures(decision_of(c, r, s) == Decision::Allow ==> covered_script(c, s))]
-#[ensures(decision_of(c, r, s) == Decision::Allow ==> no_hits(c, r, s))]
-#[ensures(decision_of(c, r, s) == Decision::Allow ==> no_path_fail(c, s))]
-pub fn lemma_allow_corollary(c: Catalog, r: Seq<Rule>, s: Script) {
-    lemma_hit_finding(c, r, s)
+#[ensures(decision_of(c, r, start, s) == Decision::Allow ==> covered_script(c, s))]
+#[ensures(decision_of(c, r, start, s) == Decision::Allow ==> no_hits(c, r, s))]
+#[ensures(decision_of(c, r, start, s) == Decision::Allow ==> no_path_fail(c, start, s))]
+pub fn lemma_allow_corollary(c: Catalog, r: Seq<Rule>, start: StartDir, s: Script) {
+    lemma_hit_finding(c, r, start, s)
 }
 
 #[cfg(creusot)]
 #[logic]
 #[ensures(forall<x, a: Addr> 0 <= x && x < r.len() && hits_at(c, r[x], s, a)
-    ==> cmd_block(c, r, s, a) || cmd_ask(c, r, s, a))]
-pub fn lemma_hit_finding(c: Catalog, r: Seq<Rule>, s: Script) {}
+    ==> cmd_block(c, r, s, a) || cmd_ask(c, r, start, s, a))]
+pub fn lemma_hit_finding(c: Catalog, r: Seq<Rule>, start: StartDir, s: Script) {}
 
 #[cfg(creusot)]
 #[logic]
@@ -240,21 +270,22 @@ pub fn lemma_covered_no_code(rows: Seq<Row>, j: Int, ws: Seq<Word>) {
 #[ensures(forall<b: Addr> valid_addr(sc, b) && b.item == a.item && b.link == a.link
     && b.cmd == a.cmd ==> simple_at_l(sc, b) == simple_at_l(sc, a)
         && cmd_block(cat, rules, sc, b) == cmd_block(cat, rules, sc, a)
-        && cmd_ask(cat, rules, sc, b) == cmd_ask(cat, rules, sc, a))]
-pub fn lemma_same_cmd(cat: Catalog, rules: Seq<Rule>, sc: Script, a: Addr) {}
+        && cmd_ask(cat, rules, start, sc, b) == cmd_ask(cat, rules, start, sc, a))]
+pub fn lemma_same_cmd(cat: Catalog, rules: Seq<Rule>, start: StartDir, sc: Script, a: Addr) {}
 
 #[cfg(creusot)]
 #[logic]
 #[requires(valid_addr(sc, a))]
 #[ensures(block_upto(cat, rules, sc, a.item@, a.link@, a.cmd@ + 1)
     == (block_upto(cat, rules, sc, a.item@, a.link@, a.cmd@) || cmd_block(cat, rules, sc, a)))]
-#[ensures(ask_upto(cat, rules, sc, a.item@, a.link@, a.cmd@ + 1)
-    == (ask_upto(cat, rules, sc, a.item@, a.link@, a.cmd@) || cmd_ask(cat, rules, sc, a)))]
-#[ensures(cwd_upto(cat, sc, a.item@, a.link@, a.cmd@ + 1)
-    == (cwd_upto(cat, sc, a.item@, a.link@, a.cmd@)
+#[ensures(ask_upto(cat, rules, start, sc, a.item@, a.link@, a.cmd@ + 1)
+    == (ask_upto(cat, rules, start, sc, a.item@, a.link@, a.cmd@)
+        || cmd_ask(cat, rules, start, sc, a)))]
+#[ensures(cwd_upto(cat, start, sc, a.item@, a.link@, a.cmd@ + 1)
+    == (cwd_upto(cat, start, sc, a.item@, a.link@, a.cmd@)
         || sel_cwd(cat.rows@, simple_at_l(sc, a).words@)))]
-pub fn lemma_upto_step(cat: Catalog, rules: Seq<Rule>, sc: Script, a: Addr) {
-    lemma_same_cmd(cat, rules, sc, a)
+pub fn lemma_upto_step(cat: Catalog, rules: Seq<Rule>, start: StartDir, sc: Script, a: Addr) {
+    lemma_same_cmd(cat, rules, start, sc, a)
 }
 
 #[cfg(creusot)]
@@ -274,28 +305,38 @@ pub fn pipe_len(sc: Script, i: Int, k: Int) -> Int {
 #[requires(0 <= i && i < sc.items@.len() && 0 <= k && k <= sc.items@[i].rest@.len())]
 #[ensures(block_upto(cat, rules, sc, i, k, pipe_len(sc, i, k))
     == block_upto(cat, rules, sc, i, k + 1, 0))]
-#[ensures(ask_upto(cat, rules, sc, i, k, pipe_len(sc, i, k))
-    == ask_upto(cat, rules, sc, i, k + 1, 0))]
-#[ensures(cwd_upto(cat, sc, i, k, pipe_len(sc, i, k)) == cwd_upto(cat, sc, i, k + 1, 0))]
-pub fn lemma_upto_link(cat: Catalog, rules: Seq<Rule>, sc: Script, i: Int, k: Int) {}
+#[ensures(ask_upto(cat, rules, start, sc, i, k, pipe_len(sc, i, k))
+    == ask_upto(cat, rules, start, sc, i, k + 1, 0))]
+#[ensures(cwd_upto(cat, start, sc, i, k, pipe_len(sc, i, k))
+    == cwd_upto(cat, start, sc, i, k + 1, 0))]
+pub fn lemma_upto_link(
+    cat: Catalog,
+    rules: Seq<Rule>,
+    start: StartDir,
+    sc: Script,
+    i: Int,
+    k: Int,
+) {
+}
 
 #[cfg(creusot)]
 #[logic]
 #[requires(0 <= i && i < sc.items@.len())]
 #[ensures(block_upto(cat, rules, sc, i, sc.items@[i].rest@.len() + 1, 0)
     == block_upto(cat, rules, sc, i + 1, 0, 0))]
-#[ensures(ask_upto(cat, rules, sc, i, sc.items@[i].rest@.len() + 1, 0)
-    == ask_upto(cat, rules, sc, i + 1, 0, 0))]
-#[ensures(cwd_upto(cat, sc, i, sc.items@[i].rest@.len() + 1, 0) == cwd_upto(cat, sc, i + 1, 0, 0))]
-pub fn lemma_upto_item(cat: Catalog, rules: Seq<Rule>, sc: Script, i: Int) {}
+#[ensures(ask_upto(cat, rules, start, sc, i, sc.items@[i].rest@.len() + 1, 0)
+    == ask_upto(cat, rules, start, sc, i + 1, 0, 0))]
+#[ensures(cwd_upto(cat, start, sc, i, sc.items@[i].rest@.len() + 1, 0)
+    == cwd_upto(cat, start, sc, i + 1, 0, 0))]
+pub fn lemma_upto_item(cat: Catalog, rules: Seq<Rule>, start: StartDir, sc: Script, i: Int) {}
 
 #[cfg(creusot)]
 #[logic]
-#[ensures(!block_upto(cat, rules, sc, 0, 0, 0) && !ask_upto(cat, rules, sc, 0, 0, 0)
-    && !cwd_upto(cat, sc, 0, 0, 0))]
+#[ensures(!block_upto(cat, rules, sc, 0, 0, 0) && !ask_upto(cat, rules, start, sc, 0, 0, 0)
+    && cwd_upto(cat, start, sc, 0, 0, 0) == (start == StartDir::Elsewhere))]
 #[ensures(block_upto(cat, rules, sc, sc.items@.len(), 0, 0) == any_block(cat, rules, sc))]
-#[ensures(ask_upto(cat, rules, sc, sc.items@.len(), 0, 0) == any_ask(cat, rules, sc))]
-pub fn lemma_upto_ends(cat: Catalog, rules: Seq<Rule>, sc: Script) {}
+#[ensures(ask_upto(cat, rules, start, sc, sc.items@.len(), 0, 0) == any_ask(cat, rules, start, sc))]
+pub fn lemma_upto_ends(cat: Catalog, rules: Seq<Rule>, start: StartDir, sc: Script) {}
 
 /// Proof that a script may run without asking: only [`decide`] builds one
 /// (`_sealed` is private to this module and there is no public constructor
@@ -306,6 +347,8 @@ pub struct Allowed {
     pub(crate) witness: Witness,
     #[cfg(creusot)]
     pub(crate) rules: Snapshot<Seq<Rule>>,
+    #[cfg(creusot)]
+    pub(crate) start: Snapshot<StartDir>,
 }
 
 impl Allowed {
@@ -324,7 +367,7 @@ impl Invariant for Allowed {
         pearlite! {
             covered_script(*self.witness.cat, self.witness.script)
                 && no_hits(*self.witness.cat, *self.rules, self.witness.script)
-                && no_path_fail(*self.witness.cat, self.witness.script)
+                && no_path_fail(*self.witness.cat, *self.start, self.witness.script)
         }
     }
 }
@@ -393,10 +436,19 @@ pub(crate) struct Scan {
 
 #[cfg(creusot)]
 #[logic]
-fn scan_at(st: Scan, cat: Catalog, rules: Seq<Rule>, sc: Script, i: Int, k: Int, c: Int) -> bool {
+fn scan_at(
+    st: Scan,
+    cat: Catalog,
+    rules: Seq<Rule>,
+    start: StartDir,
+    sc: Script,
+    i: Int,
+    k: Int,
+    c: Int,
+) -> bool {
     (st.block != None) == block_upto(cat, rules, sc, i, k, c)
-        && (st.ask != None) == ask_upto(cat, rules, sc, i, k, c)
-        && st.cwd == cwd_upto(cat, sc, i, k, c)
+        && (st.ask != None) == ask_upto(cat, rules, start, sc, i, k, c)
+        && st.cwd == cwd_upto(cat, start, sc, i, k, c)
 }
 
 #[cfg_attr(creusot, check(terminates))]
@@ -476,11 +528,16 @@ pub(crate) fn scan_simple(
 
 #[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, requires(i@ < sc.items@.len() && link@ <= sc.items@[i@].rest@.len()))]
-#[cfg_attr(creusot, requires(scan_at(st, *cat, rules@, *sc, i@, link@, 0)))]
-#[cfg_attr(creusot, ensures(scan_at(result, *cat, rules@, *sc, i@, link@ + 1, 0)))]
+#[cfg_attr(creusot, requires(scan_at(st, *cat, rules@, start, *sc, i@, link@, 0)))]
+#[cfg_attr(creusot, ensures(scan_at(result, *cat, rules@, start, *sc, i@, link@ + 1, 0)))]
+#[cfg_attr(
+    not(creusot),
+    expect(unused_variables, reason = "start is only named by the contract")
+)]
 fn scan_pipeline(
     cat: &Catalog,
     rules: &[Rule],
+    start: StartDir,
     sc: &Script,
     i: usize,
     link: usize,
@@ -497,7 +554,7 @@ fn scan_pipeline(
     let mut c: usize = 0;
     #[cfg_attr(creusot, variant(cmds@.len() - c@))]
     #[cfg_attr(creusot, invariant(c@ <= cmds@.len()))]
-    #[cfg_attr(creusot, invariant(scan_at(st, *cat, rules@, *sc, i@, link@, c@)))]
+    #[cfg_attr(creusot, invariant(scan_at(st, *cat, rules@, start, *sc, i@, link@, c@)))]
     while c < cmds.len() {
         let at = Addr {
             item: i,
@@ -508,7 +565,7 @@ fn scan_pipeline(
         #[cfg(creusot)]
         proof_assert! { valid_addr(*sc, at) && simple_at_l(*sc, at) == cmds@[c@] };
         #[cfg(creusot)]
-        proof_assert! { lemma_upto_step(*cat, rules@, *sc, at); true };
+        proof_assert! { lemma_upto_step(*cat, rules@, start, *sc, at); true };
         let r = scan_simple(cat, rules, &cmds[c], at, c > 0, st.cwd);
         st = Scan {
             block: st.block.or(r.block),
@@ -518,49 +575,50 @@ fn scan_pipeline(
         c += 1;
     }
     #[cfg(creusot)]
-    proof_assert! { lemma_upto_link(*cat, rules@, *sc, i@, link@); true };
+    proof_assert! { lemma_upto_link(*cat, rules@, start, *sc, i@, link@); true };
     st
 }
 
 /// Decides a script against a catalog and rules (theorem T3): the verdict's
 /// decision is `decision_of`, and every arm returns the script unchanged.
+/// `StartDir::Elsewhere` decides as if a `cd` had already run on the line.
 #[cfg_attr(creusot, check(terminates))]
-#[cfg_attr(creusot, ensures(verdict_decision(result) == decision_of(*cat, rules@, sc)))]
+#[cfg_attr(creusot, ensures(verdict_decision(result) == decision_of(*cat, rules@, start, sc)))]
 #[cfg_attr(creusot, ensures(verdict_script(result) == sc))]
 #[cfg_attr(creusot, ensures(match result {
-    Verdict::Allow(a) => *a.witness.cat == *cat && *a.rules == rules@,
+    Verdict::Allow(a) => *a.witness.cat == *cat && *a.rules == rules@ && *a.start == start,
     Verdict::Ask(_, _) => true,
     Verdict::Block(_, _) => true,
 }))]
 #[must_use]
-pub fn decide(cat: &Catalog, rules: &[Rule], sc: Script) -> Verdict {
+pub fn decide(cat: &Catalog, rules: &[Rule], start: StartDir, sc: Script) -> Verdict {
     let mut st = Scan {
         block: None,
         ask: None,
-        cwd: false,
+        cwd: start.is_elsewhere(),
     };
     #[cfg(creusot)]
-    proof_assert! { lemma_upto_ends(*cat, rules@, sc); true };
+    proof_assert! { lemma_upto_ends(*cat, rules@, start, sc); true };
     let mut i: usize = 0;
     #[cfg_attr(creusot, variant(sc.items@.len() - i@))]
     #[cfg_attr(creusot, invariant(i@ <= sc.items@.len()))]
-    #[cfg_attr(creusot, invariant(scan_at(st, *cat, rules@, sc, i@, 0, 0)))]
+    #[cfg_attr(creusot, invariant(scan_at(st, *cat, rules@, start, sc, i@, 0, 0)))]
     while i < sc.items.len() {
-        st = scan_pipeline(cat, rules, &sc, i, 0, st);
+        st = scan_pipeline(cat, rules, start, &sc, i, 0, st);
         let mut k: usize = 0;
         #[cfg_attr(creusot, variant(sc.items@[i@].rest@.len() - k@))]
         #[cfg_attr(creusot, invariant(k@ <= sc.items@[i@].rest@.len()))]
-        #[cfg_attr(creusot, invariant(scan_at(st, *cat, rules@, sc, i@, k@ + 1, 0)))]
+        #[cfg_attr(creusot, invariant(scan_at(st, *cat, rules@, start, sc, i@, k@ + 1, 0)))]
         while k < sc.items[i].rest.len() {
-            st = scan_pipeline(cat, rules, &sc, i, k + 1, st);
+            st = scan_pipeline(cat, rules, start, &sc, i, k + 1, st);
             k += 1;
         }
         #[cfg(creusot)]
-        proof_assert! { lemma_upto_item(*cat, rules@, sc, i@); true };
+        proof_assert! { lemma_upto_item(*cat, rules@, start, sc, i@); true };
         i += 1;
     }
     #[cfg(creusot)]
-    proof_assert! { lemma_upto_ends(*cat, rules@, sc); true };
+    proof_assert! { lemma_upto_ends(*cat, rules@, start, sc); true };
     if let Some(r) = st.block {
         return Verdict::Block(sc, r);
     }
@@ -573,6 +631,8 @@ pub fn decide(cat: &Catalog, rules: &[Rule], sc: Script) -> Verdict {
             witness: w,
             #[cfg(creusot)]
             rules: snapshot!(rules@),
+            #[cfg(creusot)]
+            start: snapshot!(start),
         }),
         // Unreachable: no Ask-level reason means every command is covered.
         Classified::Uncovered(sc, r) => Verdict::Ask(sc, r),
@@ -581,7 +641,7 @@ pub fn decide(cat: &Catalog, rules: &[Rule], sc: Script) -> Verdict {
 
 #[cfg(test)]
 mod tests {
-    use super::{Verdict, decide};
+    use super::{StartDir, Verdict, decide};
     use crate::ast::{AndOr, Connector, Link, Opaque, Part, Pipeline, Script, Simple, Word};
     use crate::catalog::{
         Catalog, Cwd, DashDash, Grammar, LongName, Opt, OptName, OptValue, Order, PlusWords, Role,
@@ -742,7 +802,7 @@ mod tests {
     }
 
     fn check_with(rules: &[Rule], sc: Script, want: Decision) {
-        let v: Verdict = decide(&catalog(), rules, sc.clone());
+        let v: Verdict = decide(&catalog(), rules, StartDir::Project, sc.clone());
         assert_eq!(v.decision(), want, "{sc:?}");
         assert_eq!(*script_of(&v), sc, "the verdict owns the input script");
     }
@@ -918,14 +978,14 @@ mod tests {
     #[test]
     fn allow_owns_the_script() {
         let sc = seq(vec![cmd(&["ls", "-la"])]);
-        let Verdict::Allow(a) = decide(&catalog(), &rules(), sc.clone()) else {
+        let Verdict::Allow(a) = decide(&catalog(), &rules(), StartDir::Project, sc.clone()) else {
             panic!("allow");
         };
         assert_eq!(*a.witness.script(), sc);
     }
 
     fn check_in(cat: &Catalog, rules: &[Rule], sc: Script, want: Decision) {
-        let v = decide(cat, rules, sc.clone());
+        let v = decide(cat, rules, StartDir::Project, sc.clone());
         assert_eq!(v.decision(), want, "{sc:?}");
         assert_eq!(*script_of(&v), sc, "the verdict owns the input script");
     }
@@ -1080,7 +1140,7 @@ mod tests {
             ])]),
             None => seq(vec![cmd(&["rm", path])]),
         };
-        let d = decide(&catalog(), &r, sc).decision();
+        let d = decide(&catalog(), &r, StartDir::Project, sc).decision();
         assert_ne!(d, Decision::Ask, "`rm {path}` must pass the path checks");
         d == Decision::Block
     }
@@ -1452,5 +1512,46 @@ mod tests {
         check_in(&first_short, &r, sc.clone(), Decision::Allow);
         let first_both = Catalog::new(vec![both, short_only]);
         check_in(&first_both, &r, sc, Decision::Block);
+    }
+
+    fn at(start: StartDir, sc: Script) -> Decision {
+        decide(&catalog(), &rules(), start, sc).decision()
+    }
+
+    #[test]
+    fn elsewhere_asks_for_relative_paths_and_cwd_sensitive_rows() {
+        for cmd_line in [&["rm", "-rf", "usr"][..], &["git"], &["git", "status"]] {
+            let sc = || seq(vec![cmd(cmd_line)]);
+            assert_eq!(at(StartDir::Project, sc()), Decision::Allow, "{cmd_line:?}");
+            assert_eq!(at(StartDir::Elsewhere, sc()), Decision::Ask, "{cmd_line:?}");
+        }
+    }
+
+    #[test]
+    fn elsewhere_keeps_absolute_paths_and_inert_commands() {
+        for cmd_line in [&["cd", "/x"][..], &["cat", "/x"], &["echo", "hi"], &["ls"]] {
+            for start in [StartDir::Project, StartDir::Elsewhere] {
+                assert_eq!(
+                    at(start, seq(vec![cmd(cmd_line)])),
+                    Decision::Allow,
+                    "{cmd_line:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn elsewhere_never_changes_a_block() {
+        for start in [StartDir::Project, StartDir::Elsewhere] {
+            assert_eq!(
+                at(start, seq(vec![cmd(&["rm", "-rf", "/"])])),
+                Decision::Block
+            );
+            let piped = Script::new(vec![AndOr::new(
+                pipe(vec![cmd(&["curl", "x"]), cmd(&["sh"])]),
+                Vec::new(),
+            )]);
+            assert_eq!(at(start, piped), Decision::Block);
+        }
     }
 }

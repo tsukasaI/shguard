@@ -8,10 +8,15 @@ use shguard::catalog::{EMBEDDED, LoadError};
 use shguard::config::{Settings, settings};
 use shguard::hook::render;
 use shguard::respond::answer;
+use shguard_kernel::decide::StartDir;
 
 const DEFAULT: &str = "ask_outcome = \"ask\"\n";
 const SANDBOX: &str =
     "ask_outcome = \"ask\"\n[sandbox]\nstrict_heads = [\"git\", \"gh\", \"go\"]\n";
+
+fn at_root(_cwd: Option<&str>) -> StartDir {
+    StartDir::Project
+}
 
 fn load(text: &str) -> Settings {
     match settings(EMBEDDED, Some(("c.toml", text))) {
@@ -31,7 +36,7 @@ fn input(cmd: &str, opt_out: Option<bool>) -> Vec<u8> {
 }
 
 fn word(s: &Settings, cmd: &str, opt_out: Option<bool>) -> String {
-    let answered = answer(&input(cmd, opt_out), Ok(s));
+    let answered = answer(&input(cmd, opt_out), Ok(s), at_root);
     wire_word(&render(answered.response()), cmd)
 }
 
@@ -341,7 +346,7 @@ fn a_non_boolean_opt_out_is_an_ask() {
     })
     .to_string()
     .into_bytes();
-    let answered = answer(&bad, Ok(&relaxed));
+    let answered = answer(&bad, Ok(&relaxed), at_root);
     assert_eq!(
         wire_word(&render(answered.response()), "pnpm install"),
         "ask"
@@ -352,7 +357,7 @@ fn a_non_boolean_opt_out_is_an_ask() {
 fn a_relaxed_allow_has_its_own_class() {
     let relaxed = load(SANDBOX);
     let class = |cmd: &str| {
-        answer(&input(cmd, None), Ok(&relaxed))
+        answer(&input(cmd, None), Ok(&relaxed), at_root)
             .decision
             .map(|d| d.class.as_str())
     };

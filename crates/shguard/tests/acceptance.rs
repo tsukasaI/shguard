@@ -9,6 +9,7 @@ mod common;
 
 use common::embedded;
 use shguard::catalog::Loaded;
+use shguard_kernel::decide::StartDir;
 use shguard_kernel::decision::Decision;
 
 const GUARDFALL_ALLOWED: &[&str] = &[
@@ -64,7 +65,8 @@ fn commands(name: &str) -> Vec<String> {
 fn is_allow(l: &Loaded, cmd: &str) -> bool {
     match shguard_syntax::parse(cmd.as_bytes()) {
         Ok(script) => {
-            shguard_kernel::decide::decide(&l.catalog, &l.rules, script).decision()
+            shguard_kernel::decide::decide(&l.catalog, &l.rules, StartDir::Project, script)
+                .decision()
                 == Decision::Allow
         }
         Err(_) => false,
@@ -126,11 +128,21 @@ fn both_modes() -> Vec<(String, Decision, Decision)> {
             let Ok(script) = shguard_syntax::parse(cmd.as_bytes()) else {
                 continue;
             };
-            let plain =
-                shguard_kernel::decide::decide(&l.catalog, &l.rules, script.clone()).decision();
-            let relaxed =
-                shguard_kernel::relaxed::decide_relaxed(&l.catalog, &l.rules, strict, script)
-                    .decision();
+            let plain = shguard_kernel::decide::decide(
+                &l.catalog,
+                &l.rules,
+                StartDir::Project,
+                script.clone(),
+            )
+            .decision();
+            let relaxed = shguard_kernel::relaxed::decide_relaxed(
+                &l.catalog,
+                &l.rules,
+                strict,
+                StartDir::Project,
+                script,
+            )
+            .decision();
             rows.push((cmd, plain, relaxed));
         }
     }
@@ -151,6 +163,59 @@ fn the_sandbox_mode_changes_no_block_and_drops_no_allow_in_any_corpus() {
             assert_eq!(*relaxed, Decision::Allow, "`{cmd}`");
         }
     }
+}
+
+fn rank(d: Decision) -> u8 {
+    match d {
+        Decision::Allow => 0,
+        Decision::Ask => 1,
+        Decision::Block => 2,
+    }
+}
+
+#[test]
+fn starting_away_from_the_project_never_lowers_a_decision_in_any_corpus() {
+    let cfg = "[sandbox]\nstrict_heads = [\"git\", \"gh\", \"go\"]\n";
+    let s = match shguard::config::settings(shguard::catalog::EMBEDDED, Some(("c.toml", cfg))) {
+        Ok(s) => s,
+        Err(e) => panic!("{e:?}"),
+    };
+    let Some(strict) = &s.sandbox else {
+        panic!("the mode is on");
+    };
+    let l = &s.loaded;
+    let mut checked = 0_usize;
+    for corpus in CORPORA {
+        for cmd in commands(corpus) {
+            let Ok(script) = shguard_syntax::parse(cmd.as_bytes()) else {
+                continue;
+            };
+            let plain = |start| {
+                shguard_kernel::decide::decide(&l.catalog, &l.rules, start, script.clone())
+                    .decision()
+            };
+            let relaxed = |start| {
+                shguard_kernel::relaxed::decide_relaxed(
+                    &l.catalog,
+                    &l.rules,
+                    strict,
+                    start,
+                    script.clone(),
+                )
+                .decision()
+            };
+            assert!(
+                rank(plain(StartDir::Elsewhere)) >= rank(plain(StartDir::Project)),
+                "plain `{cmd}`"
+            );
+            assert!(
+                rank(relaxed(StartDir::Elsewhere)) >= rank(relaxed(StartDir::Project)),
+                "sandbox `{cmd}`"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 0);
 }
 
 #[test]
