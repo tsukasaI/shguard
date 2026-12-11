@@ -652,7 +652,8 @@ pub enum RelaxedVerdict {
     /// run sandboxed (P4).
     Relaxed(Relaxed),
     /// Ask the user first: the script and the first Ask-level reason of a
-    /// command that is not forgiven.
+    /// command that is not forgiven, or, when some command is strict, the first
+    /// one [`decide`] gives.
     Ask(Script, Reason),
     /// Refuse: the script and the first Block rule hit.
     Block(Script, Reason),

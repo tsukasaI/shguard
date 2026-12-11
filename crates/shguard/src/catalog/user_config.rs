@@ -28,12 +28,6 @@ const LEGACY_KEYS: &[&str] = &[
 
 /// The rows and rules come back as a catalog file to be merged with the
 /// others.
-///
-/// # Errors
-///
-/// [`LoadError::LegacyConfig`] if the text is a shguard 0.9 config,
-/// [`LoadError::Toml`] if it is otherwise not valid TOML or does not match
-/// the schema, and [`LoadError::DecisionLogNotAbsolute`].
 pub fn parse_config(name: &str, text: &str) -> Result<(ConfigHead, ParsedFile), LoadError> {
     let c = match toml::from_str::<ConfigDto>(text) {
         Ok(c) => c,

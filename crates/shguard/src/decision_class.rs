@@ -25,7 +25,8 @@ pub enum DecisionClass {
     AllowRelaxed,
     /// A rule hit (an Ask or a Block).
     RuleHit,
-    /// A command the catalog does not cover, by the kernel's kind.
+    /// A command no row covers, or a covered one that fails the
+    /// path or cwd check, by the kernel's kind.
     Unknown(UnknownKind),
     /// A command outside the parsed subset, by the parser's kind.
     ParseRefusal(UnsupportedKind),
