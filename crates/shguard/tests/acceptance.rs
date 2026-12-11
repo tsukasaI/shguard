@@ -165,6 +165,59 @@ fn the_sandbox_mode_changes_no_block_and_drops_no_allow_in_any_corpus() {
     }
 }
 
+fn rank(d: Decision) -> u8 {
+    match d {
+        Decision::Allow => 0,
+        Decision::Ask => 1,
+        Decision::Block => 2,
+    }
+}
+
+#[test]
+fn starting_away_from_the_project_never_lowers_a_decision_in_any_corpus() {
+    let cfg = "[sandbox]\nstrict_heads = [\"git\", \"gh\", \"go\"]\n";
+    let s = match shguard::config::settings(shguard::catalog::EMBEDDED, Some(("c.toml", cfg))) {
+        Ok(s) => s,
+        Err(e) => panic!("{e:?}"),
+    };
+    let Some(strict) = &s.sandbox else {
+        panic!("the mode is on");
+    };
+    let l = &s.loaded;
+    let mut checked = 0_usize;
+    for corpus in CORPORA {
+        for cmd in commands(corpus) {
+            let Ok(script) = shguard_syntax::parse(cmd.as_bytes()) else {
+                continue;
+            };
+            let plain = |start| {
+                shguard_kernel::decide::decide(&l.catalog, &l.rules, start, script.clone())
+                    .decision()
+            };
+            let relaxed = |start| {
+                shguard_kernel::relaxed::decide_relaxed(
+                    &l.catalog,
+                    &l.rules,
+                    strict,
+                    start,
+                    script.clone(),
+                )
+                .decision()
+            };
+            assert!(
+                rank(plain(StartDir::Elsewhere)) >= rank(plain(StartDir::Project)),
+                "plain `{cmd}`"
+            );
+            assert!(
+                rank(relaxed(StartDir::Elsewhere)) >= rank(relaxed(StartDir::Project)),
+                "sandbox `{cmd}`"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 0);
+}
+
 #[test]
 #[ignore = "prints the Ask to Allow flips of the sandbox mode"]
 fn ask_to_allow_flips() {
