@@ -143,14 +143,23 @@ fn the_project_root_and_a_worktree_of_its_repository_start_at_the_project() {
 #[test]
 fn any_other_directory_starts_elsewhere() {
     let r = repo();
+    let in_worktree = r.env.path("wt/src");
+    dir(&in_worktree);
+    let fake_common = r.project.join("fake");
+    linked(&fake_common, &r.project.join("bare/worktrees/x"));
     for config in [ASK, SANDBOX] {
         for cwd in [
             r.project.join(".git"),
+            r.project.join(".git/worktrees/wt"),
             r.project.join(".claude"),
             r.project.join("sub"),
             r.project.join("submod"),
             r.project.join("nested"),
             r.env.path("other"),
+            r.env.path(""),
+            PathBuf::from("/"),
+            in_worktree.clone(),
+            fake_common.clone(),
         ] {
             assert_each(&r.project, &cwd, "ask", config);
         }
