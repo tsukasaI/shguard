@@ -5,9 +5,9 @@
 //! Everything here only raises a decision. Soundness means no wrong Allow,
 //! so a notion that fires more often than intended is safe.
 //!
-//! An uncovered simple command contributes Ask (its classification reason)
-//! and nothing else, so a Block rule on a command whose parse fails yields
-//! Ask, not Block.
+//! A future edit must keep this: an uncovered simple command contributes Ask
+//! (its classification reason) and nothing else, so a Block rule on a command
+//! whose parse fails yields Ask, not Block.
 
 #[cfg(creusot)]
 use crate::argv::{

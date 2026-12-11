@@ -1,5 +1,5 @@
-//! Byte-string helpers: equality, prefix test, ASCII case-fold and lexical
-//! path normalization.
+//! Byte-string helpers: equality, prefix test, non-ASCII test, ASCII case-fold
+//! and lexical path normalization.
 
 #[cfg(creusot)]
 use creusot_std::prelude::*;
