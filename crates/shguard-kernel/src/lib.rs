@@ -10,6 +10,7 @@ pub mod catalog;
 pub mod classify;
 pub mod decide;
 pub mod decision;
+pub mod hit;
 pub mod path;
 pub mod relaxed;
 pub mod rule;
