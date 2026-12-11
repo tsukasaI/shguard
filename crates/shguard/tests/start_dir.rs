@@ -429,6 +429,75 @@ fn block_does_not_depend_on_where_the_call_starts() {
 }
 
 #[test]
+fn commands_that_could_forge_a_worktree_are_not_allowed_at_the_project() {
+    let r = repo();
+    for (command, want) in [
+        ("mkdir -p .git/worktrees/evil", "deny"),
+        ("cp a .git/worktrees/evil/gitdir", "deny"),
+        ("cp a .git/worktrees/wt/gitdir", "deny"),
+        ("cp -- a .GIT/worktrees/wt/gitdir", "deny"),
+        ("cp a ./.git//worktrees/wt/gitdir", "deny"),
+        ("uniq a .git/worktrees/wt/gitdir", "deny"),
+        ("cp -r x .git/worktrees", "ask"),
+        ("cp copied/.git src/.git", "ask"),
+        ("cp -r copied src", "ask"),
+        ("sort -o .git/worktrees/wt/gitdir a", "ask"),
+        ("git worktree add ../x", "ask"),
+        ("git worktree repair src", "ask"),
+        ("git worktree move wt src", "ask"),
+        ("git init src", "ask"),
+        ("git clone . src", "ask"),
+        ("git submodule add ./x src", "ask"),
+    ] {
+        for config in [ASK, SANDBOX] {
+            assert_eq!(
+                at(&r.project, &r.project, command, config),
+                want,
+                "`{command}`"
+            );
+        }
+    }
+    for command in [
+        "ln -s .git/worktrees/wt src/.git",
+        "touch .git/worktrees/wt/gitdir",
+        "tee .git/worktrees/wt/gitdir",
+    ] {
+        assert_eq!(
+            at(&r.project, &r.project, command, ASK),
+            "ask",
+            "`{command}`"
+        );
+    }
+}
+
+#[test]
+fn commands_from_elsewhere_that_stay_relative_ask() {
+    let r = repo();
+    let back = format!("cd '{}' && git status", r.project.display());
+    for command in [
+        "git push origin main",
+        "gh pr list",
+        "rg -e x",
+        "cp a b",
+        "cat x",
+        "cat ./x",
+        "ls; git status",
+        "cd ..",
+        "cd -",
+        "cd ~",
+        &back,
+    ] {
+        for config in [ASK, SANDBOX] {
+            assert_eq!(
+                at(&r.project, &r.project.join(".git"), command, config),
+                "ask",
+                "`{command}`"
+            );
+        }
+    }
+}
+
+#[test]
 fn cd_to_the_absolute_project_path_is_allowed_from_elsewhere() {
     let r = repo();
     let go = format!("cd '{}'", r.project.display());
