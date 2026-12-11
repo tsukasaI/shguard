@@ -31,10 +31,10 @@ use crate::classify::{SimpleClass, classify_simple};
 use crate::decide::{Allowed, Scan, Verdict, decide, has_nonascii, scan_simple};
 #[cfg(creusot)]
 use crate::decide::{
-    any_ask, any_block, block_upto, cmd_ask, cwd_upto, decision_of, has_nonascii_l, hits_at,
-    is_prefix, lemma_hit_finding, lemma_same_cmd, lemma_upto_ends, lemma_upto_item,
-    lemma_upto_link, lemma_upto_step, no_hits, no_path_fail, path_fails_at, pipe_len, pos_before,
-    sel_cwd, sel_hit, sel_path_fail, verdict_decision, verdict_script,
+    any_ask, any_block, cmd_ask, cwd_upto, decision_of, has_nonascii_l, hits_at, is_prefix,
+    lemma_hit_finding, lemma_same_cmd, lemma_upto_ends, lemma_upto_item, lemma_upto_link,
+    lemma_upto_step, no_hits, no_path_fail, path_fails_at, pipe_len, pos_before, sel_cwd, sel_hit,
+    sel_path_fail, verdict_decision, verdict_script,
 };
 use crate::decision::Decision;
 #[cfg(creusot)]
@@ -411,14 +411,6 @@ pub fn ask_r_upto(
 
 #[cfg(creusot)]
 #[logic(open(crate))]
-pub fn forgiven_upto(cat: Catalog, st: StrictHeads, sc: Script, i: Int, k: Int, c: Int) -> bool {
-    pearlite! {
-        exists<b: Addr> valid_addr(sc, b) && pos_before(b, i, k, c) && forgiven(cat, st, sc, b)
-    }
-}
-
-#[cfg(creusot)]
-#[logic(open(crate))]
 pub fn any_ask_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Script) -> bool {
     pearlite! { exists<a: Addr> cmd_ask_r(cat, rules, st, sc, a) }
 }
@@ -462,6 +454,20 @@ pub fn lemma_relaxed_le(c: Catalog, r: Seq<Rule>, st: StrictHeads, s: Script) {}
 #[requires(!any_forgiven(c, st, s) || any_strict(st, s))]
 #[ensures(decision_relaxed(c, r, st, s) == decision_of(c, r, s))]
 pub fn lemma_relaxed_exact(c: Catalog, r: Seq<Rule>, st: StrictHeads, s: Script) {}
+
+#[cfg(creusot)]
+#[logic]
+#[ensures(forall<a: Addr> cmd_ask(c, r, s, a) && !cmd_ask_r(c, r, st, s, a) ==> forgiven(c, st, s, a))]
+pub fn lemma_ask_dropped_each(c: Catalog, r: Seq<Rule>, st: StrictHeads, s: Script) {}
+
+#[cfg(creusot)]
+#[logic]
+#[requires(any_ask(c, r, s))]
+#[requires(!any_ask_r(c, r, st, s))]
+#[ensures(any_forgiven(c, st, s))]
+pub fn lemma_ask_dropped_is_forgiven(c: Catalog, r: Seq<Rule>, st: StrictHeads, s: Script) {
+    lemma_ask_dropped_each(c, r, st, s)
+}
 
 #[cfg(creusot)]
 #[logic]
@@ -561,8 +567,6 @@ pub fn lemma_same_cmd_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Scr
 #[ensures(ask_r_upto(cat, rules, st, sc, a.item@, a.link@, a.cmd@ + 1)
     == (ask_r_upto(cat, rules, st, sc, a.item@, a.link@, a.cmd@)
         || cmd_ask_r(cat, rules, st, sc, a)))]
-#[ensures(forgiven_upto(cat, st, sc, a.item@, a.link@, a.cmd@ + 1)
-    == (forgiven_upto(cat, st, sc, a.item@, a.link@, a.cmd@) || forgiven(cat, st, sc, a)))]
 #[ensures(strict_upto(st, sc, a.item@, a.link@, a.cmd@ + 1)
     == (strict_upto(st, sc, a.item@, a.link@, a.cmd@) || strict_at(st, sc, a)))]
 pub fn lemma_upto_step_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Script, a: Addr) {
@@ -574,8 +578,6 @@ pub fn lemma_upto_step_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Sc
 #[requires(0 <= i && i < sc.items@.len() && 0 <= k && k <= sc.items@[i].rest@.len())]
 #[ensures(ask_r_upto(cat, rules, st, sc, i, k, pipe_len(sc, i, k))
     == ask_r_upto(cat, rules, st, sc, i, k + 1, 0))]
-#[ensures(forgiven_upto(cat, st, sc, i, k, pipe_len(sc, i, k))
-    == forgiven_upto(cat, st, sc, i, k + 1, 0))]
 #[ensures(strict_upto(st, sc, i, k, pipe_len(sc, i, k)) == strict_upto(st, sc, i, k + 1, 0))]
 pub fn lemma_upto_link_r(
     cat: Catalog,
@@ -592,18 +594,14 @@ pub fn lemma_upto_link_r(
 #[requires(0 <= i && i < sc.items@.len())]
 #[ensures(ask_r_upto(cat, rules, st, sc, i, sc.items@[i].rest@.len() + 1, 0)
     == ask_r_upto(cat, rules, st, sc, i + 1, 0, 0))]
-#[ensures(forgiven_upto(cat, st, sc, i, sc.items@[i].rest@.len() + 1, 0)
-    == forgiven_upto(cat, st, sc, i + 1, 0, 0))]
 #[ensures(strict_upto(st, sc, i, sc.items@[i].rest@.len() + 1, 0) == strict_upto(st, sc, i + 1, 0, 0))]
 pub fn lemma_upto_item_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Script, i: Int) {}
 
 #[cfg(creusot)]
 #[logic]
-#[ensures(!ask_r_upto(cat, rules, st, sc, 0, 0, 0) && !forgiven_upto(cat, st, sc, 0, 0, 0)
-    && !strict_upto(st, sc, 0, 0, 0))]
+#[ensures(!ask_r_upto(cat, rules, st, sc, 0, 0, 0) && !strict_upto(st, sc, 0, 0, 0))]
 #[ensures(strict_upto(st, sc, sc.items@.len(), 0, 0) == any_strict(st, sc))]
 #[ensures(ask_r_upto(cat, rules, st, sc, sc.items@.len(), 0, 0) == any_ask_r(cat, rules, st, sc))]
-#[ensures(forgiven_upto(cat, st, sc, sc.items@.len(), 0, 0) == any_forgiven(cat, st, sc))]
 pub fn lemma_upto_ends_r(cat: Catalog, rules: Seq<Rule>, st: StrictHeads, sc: Script) {}
 
 /// Proof that a script may run without asking because it is assumed to run
@@ -696,10 +694,8 @@ impl RelaxedVerdict {
 }
 
 struct RScan {
-    block: Option<Reason>,
     ask: Option<Reason>,
     cwd: bool,
-    forgiven: bool,
     strict: bool,
 }
 
@@ -715,22 +711,17 @@ fn scan_at_r(
     k: Int,
     c: Int,
 ) -> bool {
-    (st.block != None) == block_upto(cat, rules, sc, i, k, c)
-        && (st.ask != None) == ask_r_upto(cat, rules, strict, sc, i, k, c)
+    (st.ask != None) == ask_r_upto(cat, rules, strict, sc, i, k, c)
         && st.cwd == cwd_upto(cat, sc, i, k, c)
-        && st.forgiven == forgiven_upto(cat, strict, sc, i, k, c)
         && st.strict == strict_upto(strict, sc, i, k, c)
 }
 
 #[cfg_attr(creusot, check(terminates))]
-#[cfg_attr(creusot, ensures((result.block != None) == exists<r> 0 <= r && r < rules@.len()
-    && rules@[r].outcome == Outcome::Block && sel_hit(cat.rows@, rules@[r], s.words@, piped)))]
 #[cfg_attr(creusot, ensures((result.ask != None) == ((!covered_simple(*cat, *s)
     || sel_path_fail(cat.rows@, s.words@, cwd)
     || exists<r> 0 <= r && r < rules@.len() && rules@[r].outcome == Outcome::Ask
         && sel_hit(cat.rows@, rules@[r], s.words@, piped))
     && !forgiven_simple(*cat, *strict, *s))))]
-#[cfg_attr(creusot, ensures(result.forgiven == forgiven_simple(*cat, *strict, *s)))]
 #[cfg_attr(creusot, ensures(result.strict == strict_cmd(*strict, s.words@)))]
 #[cfg_attr(creusot, ensures(result.cwd == sel_cwd(cat.rows@, s.words@)))]
 fn scan_simple_r(
@@ -743,13 +734,14 @@ fn scan_simple_r(
     cwd: bool,
 ) -> RScan {
     let r: Scan = scan_simple(cat, rules, s, at, piped, cwd);
-    let forgiven = forgiven_p(cat, strict, s);
-    let ask = if forgiven { None } else { r.ask };
+    let ask = if r.ask.is_none() || !forgiven_p(cat, strict, s) {
+        r.ask
+    } else {
+        None
+    };
     RScan {
-        block: r.block,
         ask,
         cwd: r.cwd,
-        forgiven,
         strict: strict_cmd_p(strict, &s.words),
     }
 }
@@ -793,10 +785,8 @@ fn scan_pipeline_r(
         lemma_upto_step_r(*cat, rules@, *strict, *sc, at); true };
         let r = scan_simple_r(cat, rules, strict, &cmds[c], at, c > 0, st.cwd);
         st = RScan {
-            block: st.block.or(r.block),
             ask: st.ask.or(r.ask),
             cwd: st.cwd || r.cwd,
-            forgiven: st.forgiven || r.forgiven,
             strict: st.strict || r.strict,
         };
         c += 1;
@@ -833,11 +823,26 @@ pub fn decide_relaxed(
     strict: &StrictHeads,
     sc: Script,
 ) -> RelaxedVerdict {
+    #[cfg(creusot)]
+    let orig = snapshot!(sc);
+    let (sc, first) = match decide(cat, rules, sc) {
+        Verdict::Allow(a) => {
+            #[cfg(creusot)]
+            proof_assert! { lemma_relaxed_le(*cat, rules@, *strict, *orig); true };
+            return RelaxedVerdict::Allow(a);
+        }
+        Verdict::Block(s, r) => {
+            #[cfg(creusot)]
+            proof_assert! { lemma_relaxed_block(*cat, rules@, *strict, *orig); true };
+            return RelaxedVerdict::Block(s, r);
+        }
+        Verdict::Ask(s, r) => (s, r),
+    };
+    #[cfg(creusot)]
+    proof_assert! { sc == *orig };
     let mut st = RScan {
-        block: None,
         ask: None,
         cwd: false,
-        forgiven: false,
         strict: false,
     };
     #[cfg(creusot)]
@@ -863,49 +868,26 @@ pub fn decide_relaxed(
     }
     #[cfg(creusot)]
     proof_assert! { lemma_upto_ends(*cat, rules@, sc); lemma_upto_ends_r(*cat, rules@, *strict, sc); true };
-    if let Some(r) = st.block {
-        return RelaxedVerdict::Block(sc, r);
-    }
     if st.strict {
         #[cfg(creusot)]
         proof_assert! { lemma_relaxed_exact(*cat, rules@, *strict, sc); true };
-        return via_decide(cat, rules, sc);
+        return RelaxedVerdict::Ask(sc, first);
     }
     if let Some(r) = st.ask {
         return RelaxedVerdict::Ask(sc, r);
     }
-    if st.forgiven {
-        return RelaxedVerdict::Relaxed(Relaxed {
-            _sealed: (),
-            script: sc,
-            #[cfg(creusot)]
-            cat: snapshot!(*cat),
-            #[cfg(creusot)]
-            rules: snapshot!(rules@),
-            #[cfg(creusot)]
-            strict: snapshot!(*strict),
-        });
-    }
     #[cfg(creusot)]
-    proof_assert! { lemma_relaxed_exact(*cat, rules@, *strict, sc); true };
-    via_decide(cat, rules, sc)
-}
-
-#[cfg_attr(creusot, check(terminates))]
-#[cfg_attr(creusot, ensures(rverdict_decision(result) == decision_of(*cat, rules@, sc)))]
-#[cfg_attr(creusot, ensures(rverdict_script(result) == sc))]
-#[cfg_attr(creusot, ensures(match result {
-    RelaxedVerdict::Allow(a) => *a.witness.cat == *cat && *a.rules == rules@,
-    RelaxedVerdict::Relaxed(_) => false,
-    RelaxedVerdict::Ask(_, _) => true,
-    RelaxedVerdict::Block(_, _) => true,
-}))]
-fn via_decide(cat: &Catalog, rules: &[Rule], sc: Script) -> RelaxedVerdict {
-    match decide(cat, rules, sc) {
-        Verdict::Allow(a) => RelaxedVerdict::Allow(a),
-        Verdict::Ask(s, r) => RelaxedVerdict::Ask(s, r),
-        Verdict::Block(s, r) => RelaxedVerdict::Block(s, r),
-    }
+    proof_assert! { lemma_ask_dropped_is_forgiven(*cat, rules@, *strict, sc); true };
+    RelaxedVerdict::Relaxed(Relaxed {
+        _sealed: (),
+        script: sc,
+        #[cfg(creusot)]
+        cat: snapshot!(*cat),
+        #[cfg(creusot)]
+        rules: snapshot!(rules@),
+        #[cfg(creusot)]
+        strict: snapshot!(*strict),
+    })
 }
 
 #[cfg(test)]
