@@ -316,10 +316,10 @@ fn unknown(kind: UnknownKind) -> &'static str {
         UnknownKind::PathDotDot => "a path with a `..` segment",
         UnknownKind::PathNonAscii => "a path with a non-ASCII byte",
         UnknownKind::PathAfterCd => {
-            "a relative path after a command that changes directory, or in a call that did not start at the project root (`cd` to the project's absolute path returns there)"
+            "a relative path after a command that changes directory, or in a call that did not start at the project root (run `cd <project's absolute path>` as a separate call; without `cwd` or `CLAUDE_PROJECT_DIR`, use absolute paths)"
         }
         UnknownKind::SensitiveAfterCd => {
-            "a command that reads its directory's configuration, after a command that changes directory or in a call that did not start at the project root (`cd` to the project's absolute path returns there)"
+            "a command that reads its directory's configuration, after a command that changes directory or in a call that did not start at the project root (run `cd <project's absolute path>` as a separate call; without `cwd` or `CLAUDE_PROJECT_DIR`, use absolute paths)"
         }
     }
 }

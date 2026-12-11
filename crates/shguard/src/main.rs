@@ -36,9 +36,7 @@ const RELATIVE_PATH_MESSAGE: &str = "SHGUARD_CONFIG must be an absolute path";
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let location = locate(std::env::var_os("SHGUARD_CONFIG"), std::env::var_os("HOME"));
-    let project = std::env::var_os("CLAUDE_PROJECT_DIR")
-        .filter(|p| !p.is_empty())
-        .map(PathBuf::from);
+    let project = std::env::var_os("CLAUDE_PROJECT_DIR").map(PathBuf::from);
     match args.split_first() {
         None => hook(location, project.as_deref()),
         Some((cmd, rest)) if cmd == "check" => {
