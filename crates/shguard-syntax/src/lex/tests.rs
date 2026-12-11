@@ -233,8 +233,12 @@ fn accepted_inputs() {
             vec![bare("echo"), word(vec![quo("="), unq("x")])],
         ),
         (
-            "echo ''=x",
-            vec![bare("echo"), word(vec![quo(""), unq("=x")])],
+            "echo ''a=x",
+            vec![bare("echo"), word(vec![quo(""), unq("a=x")])],
+        ),
+        (
+            "echo ''a~",
+            vec![bare("echo"), word(vec![quo(""), unq("a~")])],
         ),
         ("echo a]", vec![bare("echo"), bare("a]")]),
         ("echo !", vec![bare("echo"), bare("!")]),
@@ -296,6 +300,11 @@ fn unsupported_inputs() {
         (b"echo =ls", K::LeadingEquals, 5),
         (b"cp x =cargo", K::LeadingEquals, 5),
         (b"=", K::LeadingEquals, 0),
+        (b"rm \"\"=git", K::LeadingEquals, 5),
+        (b"rm ''\"\"=git", K::LeadingEquals, 7),
+        (b"rm \"\"~", K::TildeForm, 5),
+        (b"rm ''~/x", K::TildeForm, 5),
+        (b"rm ''\"\"~root", K::TildeForm, 7),
         (b"echo $X", K::UnquotedDollar, 5),
         (b"echo ${X}", K::UnquotedDollar, 5),
         (b"echo $(x)", K::UnquotedDollar, 5),
@@ -433,12 +442,23 @@ fn seg() -> impl Strategy<Value = Seg> {
     ]
 }
 
+fn is_empty_quotes(seg: &Seg) -> bool {
+    match seg {
+        Seg::Sq(s) => s.is_empty(),
+        Seg::Dq(parts) => parts
+            .iter()
+            .all(|p| matches!(p, DqSeg::Lit(l) if l.is_empty())),
+        Seg::Unq(_) | Seg::Esc(_) | Seg::TildeSlash => false,
+    }
+}
+
 fn gen_token() -> impl Strategy<Value = Gen> {
     prop_oneof![
         3 => (
             any::<bool>(),
             prop::collection::vec(seg(), 1..4).prop_filter("a word-leading `=` is refused", |segs| {
-                !matches!(segs.first(), Some(Seg::Unq(u)) if u.starts_with('='))
+                let first = segs.iter().find(|s| !is_empty_quotes(s));
+                !matches!(first, Some(Seg::Unq(u)) if u.starts_with('='))
             }),
         )
             .prop_map(|(tilde, mut segs)| {
@@ -644,6 +664,7 @@ proptest! {
         at in 0usize..8,
         bad in prop::sample::select(vec![
             "`x`", "$(x)", "*", "a*b", "$X", "a`b", "a^b", "a#b", "=x",
+            "''=x", "\"\"=x", "\"\"~", "''~/x",
         ]),
     ) {
         let mut pieces: Vec<String> = tokens.iter().map(render).collect();

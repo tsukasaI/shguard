@@ -395,7 +395,7 @@ const EDGE: &[&str] = &[
     "declare -x A=1 B",
     "export 'A'=b",
     "echo a=\"b c\"",
-    "echo ''=x",
+    "echo ''a=x",
     "echo \\=x",
     "echo \"a\"=b",
     "echo 1",

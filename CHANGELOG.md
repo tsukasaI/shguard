@@ -16,6 +16,11 @@
   so the word the rules saw was not the word the tool received
   (`rm -rf .gitt#` removed `.git`). Quote the word to keep the earlier
   decision (`git show 'HEAD^'`).
+- An unquoted `~` or `=` after nothing but empty quotes (`rm -r ""~/x`,
+  `cp x ''=cargo`) is outside the parsed subset, so the command is Ask
+  (`parse_refusal:tilde_form`, `parse_refusal:leading_equals`). bash reads
+  both as literals, but zsh drops the empty quotes and expands the word to
+  the home directory or the path of the command, which no rule saw.
 - An unquoted `|` right after a non-ASCII byte (`fd X日|rg ...`) is outside
   the parsed subset, so the command is Ask
   (`parse_refusal:pipe_after_non_ascii`). In SJIS, GBK, GB18030 and Big5 locales bash

@@ -25,7 +25,8 @@ The claim holds under three assumptions. Outside them, Allow says nothing.
   The parser refuses three forms that bash reads as literals and zsh
   expands: an unquoted word that starts with `=` (`=cmd` is the path of
   `cmd`), and an unquoted `^` or a `#` inside a word (glob operators under
-  `EXTENDED_GLOB`).
+  `EXTENDED_GLOB`). It also refuses an unquoted `=` or `~` after nothing but
+  empty quotes (`""~`), which zsh expands and bash does not.
 - **P2, each row matches its tool.** A row's grammar (which options exist,
   which take a value, whether operands are paths) matches the real tool's
   argument parsing. Rows are written from the tool's documentation or
