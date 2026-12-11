@@ -420,6 +420,40 @@ pub fn normalize_path(p: &[u8]) -> Vec<u8> {
     out
 }
 
+#[cfg(creusot)]
+#[logic(open)]
+pub fn is_prefix(q: Seq<u8>, s: Seq<u8>) -> bool {
+    pearlite! { q.len() <= s.len() && s.subsequence(0, q.len()) == q }
+}
+
+#[cfg(creusot)]
+#[logic(open)]
+pub fn nonascii_at(b: Seq<u8>, i: Int) -> bool {
+    pearlite! { 0 <= i && i < b.len() && b[i] >= NON_ASCII }
+}
+
+#[cfg(creusot)]
+#[logic(open)]
+pub fn has_nonascii_l(b: Seq<u8>) -> bool {
+    pearlite! { exists<i> nonascii_at(b, i) }
+}
+
+#[cfg_attr(creusot, check(terminates))]
+#[cfg_attr(creusot, ensures(result == has_nonascii_l(b@)))]
+pub(crate) fn has_nonascii(b: &[u8]) -> bool {
+    let mut i: usize = 0;
+    #[cfg_attr(creusot, variant(b@.len() - i@))]
+    #[cfg_attr(creusot, invariant(i@ <= b@.len()))]
+    #[cfg_attr(creusot, invariant(forall<t> 0 <= t && t < i@ ==> !nonascii_at(b@, t)))]
+    while i < b.len() {
+        if b[i] >= NON_ASCII {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::{bytes_eq, fold_ascii, normalize_path, starts_with};
