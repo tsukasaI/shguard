@@ -140,18 +140,21 @@ starts at the project root when the hook input's `cwd` and the
 
 - name the same directory once resolved (a symlink to the project counts), or
 - `cwd` holds a `.git` file of one `gitdir: <common>/worktrees/<name>` line
-  whose `<common>` is the project's own git directory: a worktree of the
-  same repository. A submodule (`gitdir` under `.git/modules/`) does not
-  count.
+  whose `<common>` is the project's own git directory, and git's back-link
+  agrees: `<common>/worktrees/<name>/gitdir` is a regular file whose one line
+  names `cwd`'s `.git` (a relative path there is read from
+  `<common>/worktrees/<name>`). That is a worktree of the same repository; a
+  copied `.git` file has no such link. A submodule (`gitdir` under
+  `.git/modules/`) does not count.
 
 Everything else is Ask: a subdirectory, `.git`, `.claude`, a nested
 repository, an unrelated directory, a missing or unreadable `cwd`, a missing
 or empty `CLAUDE_PROJECT_DIR`. A `cd` to the project's absolute path is
 Allow, so the agent can return to the root. Block decisions do not change.
 
-Limits: the `.git` file is not authenticated, so a forged one makes another
-directory look like a worktree; the directory can be swapped between the
-check and the run; and a caller that sends no `cwd`, or runs the hook without
+Limits: someone who can write inside the project's own `.git/worktrees/` can
+still forge a worktree; the directory can be swapped between the check and
+the run; and a caller that sends no `cwd`, or runs the hook without
 `CLAUDE_PROJECT_DIR`, gets Ask for every relative path and `cwd_sensitive`
 row.
 

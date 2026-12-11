@@ -42,6 +42,19 @@ fn gitdir_file(at: &Path, target: &Path) {
     ));
 }
 
+type GitText = dyn Fn(&Path) -> String;
+
+/// A linked worktree as git writes it: `at/.git` points at `admin`, and
+/// `admin/gitdir` points back at `at/.git`.
+fn linked(at: &Path, admin: &Path) {
+    gitdir_file(at, admin);
+    dir(admin);
+    ok(fs::write(
+        admin.join("gitdir"),
+        format!("{}\n", at.join(".git").display()),
+    ));
+}
+
 struct Env {
     tmp: TempDir,
 }
@@ -110,7 +123,7 @@ fn repo() -> Repo {
     dir(&project.join("sub"));
     dir(&project.join("nested/.git"));
     dir(&env.path("other"));
-    gitdir_file(&env.path("wt"), &project.join(".git/worktrees/wt"));
+    linked(&env.path("wt"), &project.join(".git/worktrees/wt"));
     gitdir_file(
         &project.join("submod"),
         &project.join(".git/modules/submod"),
@@ -168,8 +181,8 @@ fn a_worktree_project_and_another_worktree_of_the_same_repository() {
     let main = env.path("main");
     dir(&main.join(".git/worktrees/a"));
     dir(&main.join(".git/worktrees/b"));
-    gitdir_file(&env.path("a"), &main.join(".git/worktrees/a"));
-    gitdir_file(&env.path("b"), &main.join(".git/worktrees/b"));
+    linked(&env.path("a"), &main.join(".git/worktrees/a"));
+    linked(&env.path("b"), &main.join(".git/worktrees/b"));
     assert_each(&env.path("a"), &env.path("b"), "allow", ASK);
     assert_each(&env.path("a"), &env.path("a"), "allow", ASK);
     assert_each(&env.path("a"), &main, "ask", ASK);
@@ -183,42 +196,134 @@ fn a_worktree_of_another_repository_starts_elsewhere() {
     let env = Env::new();
     let main = env.path("main");
     dir(&main.join(".git/worktrees/x"));
-    gitdir_file(&env.path("x"), &main.join(".git/worktrees/x"));
+    linked(&env.path("x"), &main.join(".git/worktrees/x"));
     assert_each(&r.project, &env.path("x"), "ask", ASK);
 }
 
 #[test]
 fn a_git_file_that_is_not_one_plain_gitdir_line_starts_elsewhere() {
     let r = repo();
-    let target = r.project.join(".git/worktrees/wt");
-    let line = format!("gitdir: {}\n", target.display());
-    let write = |name: &str, text: String| {
-        let at = r.env.path(name);
-        dir(&at);
-        ok(fs::write(at.join(".git"), text));
-        at
+    let admin_of = |name: &str, group: &str| r.project.join(".git").join(group).join(name);
+    // Each case has its own admin directory whose `gitdir` names the case's
+    // `.git`, so only the `.git` text is wrong.
+    let write = |name: &str, group: &str, text: &dyn Fn(&Path) -> String| {
+        let cwd = r.env.path(name);
+        let admin = admin_of(name, group);
+        dir(&cwd);
+        dir(&admin);
+        ok(fs::write(
+            admin.join("gitdir"),
+            format!("{}\n", cwd.join(".git").display()),
+        ));
+        ok(fs::write(cwd.join(".git"), text(&admin)));
+        cwd
     };
-    let good = write("good", line.clone());
+    fn line(a: &Path) -> String {
+        format!("gitdir: {}\n", a.display())
+    }
+    let good = write("good", "worktrees", &line);
     assert_eq!(at(&r.project, &good, "ls", ASK), "allow");
-    let cases = [
-        ("two-lines", format!("{line}gitdir: {}\n", target.display())),
-        ("trailing", format!("{line}x")),
-        ("no-prefix", target.display().to_string()),
-        ("empty", String::new()),
-        ("too-big", format!("{line}{}", " ".repeat(5000))),
-        (
-            "dotdot",
-            format!("gitdir: {}\n", target.join("..").join("..").display()),
-        ),
-        (
-            "not-worktrees",
-            format!("gitdir: {}\n", r.project.join(".git/other/wt").display()),
-        ),
+    let cases: [(&str, &str, &GitText); 7] = [
+        ("two-lines", "worktrees", &|a| {
+            format!("{}{}", line(a), line(a))
+        }),
+        ("trailing", "worktrees", &|a| format!("{}x", line(a))),
+        ("no-prefix", "worktrees", &|a| a.display().to_string()),
+        ("empty", "worktrees", &|_| String::new()),
+        ("too-big", "worktrees", &|a| {
+            format!("{}{}", line(a), " ".repeat(5000))
+        }),
+        ("dotdot", "worktrees", &|a| {
+            format!("gitdir: {}\n", a.join("..").join("..").display())
+        }),
+        ("not-worktrees", "other", &line),
     ];
-    for (name, text) in cases {
-        let cwd = write(name, text);
+    for (name, group, text) in cases {
+        let cwd = write(name, group, text);
         assert_eq!(at(&r.project, &cwd, "ls", ASK), "ask", "{name}");
     }
+}
+
+#[test]
+fn a_worktree_needs_git_back_link() {
+    let r = repo();
+    let copy = r.env.path("copy");
+    dir(&copy);
+    ok(fs::copy(r.env.path("wt").join(".git"), copy.join(".git")));
+    assert_each(&r.project, &copy, "ask", ASK);
+    assert_each(&r.project, &r.env.path("wt"), "allow", ASK);
+
+    let bare = r.env.path("bare");
+    gitdir_file(&bare, &r.project.join(".git/worktrees/bare"));
+    dir(&r.project.join(".git/worktrees/bare"));
+    assert_each(&r.project, &bare, "ask", ASK);
+
+    let elsewhere = r.env.path("elsewhere");
+    let admin_e = r.project.join(".git/worktrees/elsewhere");
+    linked(&elsewhere, &admin_e);
+    ok(fs::write(
+        admin_e.join("gitdir"),
+        format!("{}\n", r.env.path("other").join(".git").display()),
+    ));
+    assert_each(&r.project, &elsewhere, "ask", ASK);
+
+    let wrong_name = r.env.path("wrong-name");
+    let admin_w = r.project.join(".git/worktrees/wrong-name");
+    linked(&wrong_name, &admin_w);
+    ok(fs::write(
+        admin_w.join("gitdir"),
+        format!("{}\n", wrong_name.join("HEAD").display()),
+    ));
+    assert_each(&r.project, &wrong_name, "ask", ASK);
+
+    let two = r.env.path("two");
+    let admin_t = r.project.join(".git/worktrees/two");
+    linked(&two, &admin_t);
+    ok(fs::write(
+        admin_t.join("gitdir"),
+        format!("{0}\n{0}\n", two.join(".git").display()),
+    ));
+    assert_each(&r.project, &two, "ask", ASK);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_back_link_that_is_a_symlink_does_not_count() {
+    let r = repo();
+    let cwd = r.env.path("sym");
+    let admin = r.project.join(".git/worktrees/sym");
+    linked(&cwd, &admin);
+    let real = r.env.path("real-gitdir");
+    ok(fs::rename(admin.join("gitdir"), &real));
+    ok(std::os::unix::fs::symlink(&real, admin.join("gitdir")));
+    assert_each(&r.project, &cwd, "ask", ASK);
+}
+
+#[test]
+fn relative_paths_in_both_files_start_at_the_project() {
+    let r = repo();
+    let cwd = r.env.path("rel");
+    let admin = r.project.join(".git/worktrees/rel");
+    dir(&cwd);
+    dir(&admin);
+    ok(fs::write(
+        cwd.join(".git"),
+        "gitdir: ../proj/.git/worktrees/rel\n",
+    ));
+    ok(fs::write(admin.join("gitdir"), "../../../../rel/.git\n"));
+    assert_each(&r.project, &cwd, "allow", ASK);
+}
+
+#[test]
+fn a_worktree_project_needs_its_own_back_link() {
+    let env = Env::new();
+    let main = env.path("main");
+    dir(&main.join(".git/worktrees/b"));
+    linked(&env.path("a"), &main.join(".git/worktrees/a"));
+    linked(&env.path("b"), &main.join(".git/worktrees/b"));
+    assert_each(&env.path("a"), &env.path("b"), "allow", ASK);
+    ok(fs::remove_file(main.join(".git/worktrees/a/gitdir")));
+    assert_each(&env.path("a"), &env.path("b"), "ask", ASK);
 }
 
 #[cfg(unix)]

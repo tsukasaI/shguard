@@ -10,10 +10,12 @@
   `rm -rf objects refs` after a separate `cd .git` was Allow. The hook reads
   the input's `cwd` (a `cwd` that is not a string is malformed) and
   `CLAUDE_PROJECT_DIR`; a call starts at the project root when both name the
-  same directory, or `cwd` is a linked worktree of the project's repository.
-  Without `cwd` or `CLAUDE_PROJECT_DIR` every relative path is Ask. A forged
-  `.git` file can make another directory look like a worktree, and the
-  directory can be swapped between the check and the run. `cd` to the
+  same directory, or `cwd` is a linked worktree of the project's repository
+  (its `.git` file and git's back-link `<common>/worktrees/<name>/gitdir`
+  must agree, so a copied `.git` file does not count). Without `cwd` or
+  `CLAUDE_PROJECT_DIR` every relative path is Ask. Someone who can write
+  inside the project's own `.git/worktrees/` can still forge a worktree, and
+  the directory can be swapped between the check and the run. `cd` to the
   project's absolute path is Allow. Block decisions are unchanged. The
   kernel's `decide` and `decide_relaxed` take a `StartDir`.
 - With a user `[[row]]` under an embedded one (`["ls", "x"]`), `ls x` is now

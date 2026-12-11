@@ -113,9 +113,11 @@ recorded, not hidden.
   The start is the project root when the input's `cwd` and
   `CLAUDE_PROJECT_DIR` are absolute and name the same directory, or `cwd` is
   a linked worktree of the project's repository (its `.git` file reads
-  `gitdir: <common>/worktrees/<name>` and `<common>` is the project's git
-  directory); every I/O error, a missing `cwd` or a missing variable is Ask.
-  A forged `.git` file makes another directory look like a worktree, the
+  `gitdir: <common>/worktrees/<name>`, `<common>` is the project's git
+  directory, and git's back-link `<common>/worktrees/<name>/gitdir` names
+  that `.git` file); every I/O error, a missing `cwd` or a missing variable
+  is Ask. Someone who can write inside the project's own `.git/worktrees/`
+  can still forge a worktree, the
   directory can be swapped between the check and the run, and a caller that
   sends no `cwd` or no `CLAUDE_PROJECT_DIR` gets Ask for relative paths and
   `cwd_sensitive` rows. A `cd` to the project's absolute path is Allow and

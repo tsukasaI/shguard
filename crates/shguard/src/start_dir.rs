@@ -1,6 +1,7 @@
 //! Where a Bash call starts, from the hook's `cwd` and `CLAUDE_PROJECT_DIR`.
 //! It only reads files, and every failure is `Elsewhere`.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
@@ -11,8 +12,9 @@ const GIT_FILE_CAP: usize = 4096;
 const GITDIR_PREFIX: &str = "gitdir: ";
 
 /// `Project` only when `cwd` is the project directory, or a linked worktree
-/// of the repository that holds it. The `.git` file of a worktree is not
-/// authenticated: a forged one makes any directory look like a worktree.
+/// of the repository that holds it. A worktree needs both its `.git` file and
+/// git's back-link in `<common>/worktrees/<name>/gitdir`; someone who can
+/// write inside the project's own `.git/worktrees/` can still forge one.
 #[must_use]
 pub fn resolve(cwd: Option<&str>, project: Option<&Path>) -> StartDir {
     let (Some(cwd), Some(project)) = (cwd, project) else {
@@ -42,7 +44,8 @@ fn at_project(cwd: &Path, project: &Path) -> bool {
 }
 
 /// The common git directory of the repository whose linked worktree `dir` is,
-/// from `dir/.git`: one `gitdir: <common>/worktrees/<name>` line. A submodule's
+/// from `dir/.git`: one `gitdir: <common>/worktrees/<name>` line that the
+/// admin directory confirms (`names_back`). A submodule's
 /// `gitdir: ../.git/modules/<name>` does not have that form.
 fn worktree_common(dir: &Path) -> Option<PathBuf> {
     let text = read_git_file(&dir.join(".git"))?;
@@ -57,7 +60,31 @@ fn worktree_common(dir: &Path) -> Option<PathBuf> {
     if worktrees.file_name()? != "worktrees" {
         return None;
     }
+    if !names_back(&target, dir) {
+        return None;
+    }
     fs::canonicalize(worktrees.parent()?).ok()
+}
+
+/// Git's back-link: `admin/gitdir` is one line naming the worktree's `.git`
+/// file (relative to `admin` when not absolute), and its canonical parent is
+/// `dir`. A copied or hand-written `.git` file has no such link.
+fn names_back(admin: &Path, dir: &Path) -> bool {
+    let Some(text) = read_git_file(&admin.join("gitdir")) else {
+        return false;
+    };
+    let line = text.strip_suffix('\n').unwrap_or(&text);
+    if line.is_empty() || line.contains('\n') {
+        return false;
+    }
+    let file = admin.join(line);
+    if file.file_name() != Some(OsStr::new(".git")) {
+        return false;
+    }
+    let Some(parent) = file.parent() else {
+        return false;
+    };
+    fs::canonicalize(parent).is_ok_and(|p| p == dir)
 }
 
 /// The common git directory of the repository that holds `project`: the first
