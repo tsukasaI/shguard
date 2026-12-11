@@ -36,6 +36,10 @@ strict heads in effect.
 strict_heads = ["git", "gh", "go"]
 ```
 
+An Allow of a relative path word or a `cwd_sensitive` row rests on **P5**: the
+hook input's `cwd` and `CLAUDE_PROJECT_DIR` are honest and the directory is
+not swapped before the command runs (see *After a `cd`*).
+
 Anything shguard cannot fully read, or does not know, is Ask (outside the
 relaxed mode above). Allow is not a
 claim that a command is safe: it is a claim about what shguard read and
@@ -142,15 +146,25 @@ starts at the project root when the hook input's `cwd` and the
 - `cwd` holds a `.git` file of one `gitdir: <common>/worktrees/<name>` line
   whose `<common>` is the project's own git directory, and git's back-link
   agrees: `<common>/worktrees/<name>/gitdir` is a regular file whose one line
-  names `cwd`'s `.git` (a relative path there is read from
-  `<common>/worktrees/<name>`). That is a worktree of the same repository; a
-  copied `.git` file has no such link. A submodule (`gitdir` under
-  `.git/modules/`) does not count.
+  names `cwd`'s `.git`. The recorded path is compared with `cwd` as written,
+  not resolved (a relative one is read from `<common>/worktrees/<name>`), so a
+  worktree whose recorded path crosses a symlink asks. That is a worktree of
+  the same repository; a copied `.git` file has no such link. A submodule
+  (`gitdir` under `.git/modules/`) does not count. The project's repository
+  is read from `.git` directly in the project directory (a directory, or the
+  `.git` file of a linked worktree); a project that is a subdirectory of a
+  repository gets no worktree route.
 
-Everything else is Ask: a subdirectory, `.git`, `.claude`, a nested
-repository, an unrelated directory, a missing or unreadable `cwd`, a missing
-or empty `CLAUDE_PROJECT_DIR`. A `cd` to the project's absolute path is
-Allow, so the agent can return to the root. Block decisions do not change.
+Every other start is decided as after a `cd`: a subdirectory, `.git`,
+`.claude`, a nested repository, an unrelated directory, a missing or
+unreadable `cwd`, a missing `CLAUDE_PROJECT_DIR`, and, when a linked worktree
+is the project, the main checkout. Only relative path words and
+`cwd_sensitive` rows ask there; a command with only absolute or no path words
+keeps its decision, and the `[sandbox]` mode still relaxes a command no row
+covers. A `cd` to the project's absolute path is Allow when it is a call of
+its own, so the agent can return to the root (`cd '<project>' && git status`
+still asks, since the `cd` comes first on that line). Block decisions do not
+change.
 
 Limits: someone who can write inside the project's own `.git/worktrees/` can
 still forge a worktree; the directory can be swapped between the check and
@@ -401,7 +415,8 @@ the release after 0.13.0 (see the note after `malformed_input`):
   `missing_value`, `flag_given_value`, `dash_dash_not_allowed`,
   `extra_operand`, `option_after_operand`, `plus_word`, `code_role`,
   `runs_code`, `unknown_subcommand`, `path_opaque`, `path_dot_dot`,
-  `path_non_ascii`, `path_after_cd`, `sensitive_after_cd`.
+  `path_non_ascii`, `path_after_cd`, `sensitive_after_cd`. The last two also
+  cover a call that started away from the project root.
 - `parse_refusal:<kind>`: the command is outside the parsed subset.
   `<kind>` is the construct, such as `unquoted_dollar`, `backquote`, `glob`,
   `input_redirect` or `redirect_target` (the full list is `UnsupportedKind`

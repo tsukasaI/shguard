@@ -15,7 +15,8 @@ against it.
 
 ## Assumptions
 
-The claim holds under three assumptions. Outside them, Allow says nothing.
+The claim holds under three assumptions, and an Allow of a relative path word
+or a `cwd_sensitive` row also needs P5. Outside them, Allow says nothing.
 
 - **P1, the parser agrees with bash.** bash reads every string the parser
   accepts as the same syntax tree. This is checked by differential tests
@@ -38,6 +39,9 @@ The claim holds under three assumptions. Outside them, Allow says nothing.
   replaces them, and the code and configuration the repository brings
   (git hooks, `.git/config`, `.cargo/config.toml`, `build.rs`, proc macros,
   test binaries) are trusted to the extent the user trusts the repository.
+- **P5, the start directory is honest.** The hook input's `cwd` and
+  `CLAUDE_PROJECT_DIR` are honest and the directory is not swapped before the
+  command runs (see *After a `cd`* under Known limits).
 
 ## The relaxed mode
 
@@ -116,12 +120,17 @@ recorded, not hidden.
   `gitdir: <common>/worktrees/<name>`, `<common>` is the project's git
   directory, and git's back-link `<common>/worktrees/<name>/gitdir` names
   that `.git` file); every I/O error, a missing `cwd` or a missing variable
-  is Ask. Someone who can write inside the project's own `.git/worktrees/`
+  is Ask. The back-link's recorded path is compared with `cwd` as written, not
+  resolved, so a worktree whose recorded path crosses a symlink is Ask. The
+  project's repository is read from `.git` directly in the project directory:
+  a project that is a subdirectory of a repository gets no worktree route,
+  and with a linked worktree as the project the main checkout is Ask. Someone
+  who can write inside the project's own `.git/worktrees/`
   can still forge a worktree, the
   directory can be swapped between the check and the run, and a caller that
   sends no `cwd` or no `CLAUDE_PROJECT_DIR` gets Ask for relative paths and
-  `cwd_sensitive` rows. A `cd` to the project's absolute path is Allow and
-  returns to the root.
+  `cwd_sensitive` rows. A `cd` to the project's absolute path, as a call of
+  its own, is Allow and returns to the root.
 - **Credential files.** `cat`, `head`, `tail`, `grep`, `rg`, `wc`, `sort`,
   `cp`, `uniq` and every `git` row are Ask on a path with a credential
   segment anywhere in it (`.ssh`, `.aws`, `.config/gh`, `.netrc`, `.env`,

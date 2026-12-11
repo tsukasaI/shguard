@@ -34,8 +34,11 @@ one more assumption, about where the call starts:
   project root only when they name the same directory or `cwd` is a linked
   worktree of the project's repository (`crates/shguard/src/start_dir.rs`:
   the `.git` file and git's back-link `<common>/worktrees/<name>/gitdir`
-  must agree); anything else decides as if a `cd` had already run. Writing
-  inside the project's own `.git/worktrees/` forges one.
+  must agree; the recorded path is compared as written, so a worktree whose
+  recorded path crosses a symlink asks; the repository is read from `.git`
+  directly in the project directory, with no walk up); anything else decides
+  as if a `cd` had already run. Writing inside the project's own
+  `.git/worktrees/` forges one.
 
 Allow is NOT "safe". Never write docs, messages or tests that say it is.
 Unknown input is Ask; the old engine's Allow-by-default is gone (legacy code is
