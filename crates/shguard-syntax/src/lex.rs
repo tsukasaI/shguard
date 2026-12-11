@@ -136,7 +136,7 @@ pub enum UnsupportedKind {
     ExtendedGlob,
     /// An unquoted `=` at the start of a word, or after nothing but empty
     /// quotes: zsh reads `=cmd` as the path of `cmd`.
-    #[error("word starting with an unquoted `=`")]
+    #[error("word starting with an unquoted `=`, or with one after empty quotes")]
     LeadingEquals,
     #[error("unquoted `$`")]
     UnquotedDollar,
@@ -173,7 +173,7 @@ pub enum UnsupportedKind {
     /// A leading `~` followed by something other than the end of the word
     /// or `/`, or an unquoted `~` after nothing but empty quotes (zsh expands
     /// it, bash does not).
-    #[error("tilde form other than a bare `~`")]
+    #[error("tilde form other than a bare `~`, or `~` after empty quotes")]
     TildeForm,
     /// An unquoted `~` after `=` or `:` in an assignment-shaped word.
     #[error("tilde in an assignment-shaped word")]
@@ -355,7 +355,7 @@ impl Parts {
         }
     }
 
-    fn is_empty(&self) -> bool {
+    fn is_only_empty_quotes(&self) -> bool {
         self.init.is_empty() && matches!(&self.last, LexPart::Lit { bytes, .. } if bytes.is_empty())
     }
 
@@ -575,10 +575,10 @@ impl Lexer<'_> {
             // under EXTENDED_GLOB, a word with `^` or `#` is a glob.
             // Empty quotes before it do not help: zsh drops them and still
             // expands `""=cmd` and `""~`.
-            b'=' if so_far.is_none_or(Parts::is_empty) => {
+            b'=' if so_far.is_none_or(Parts::is_only_empty_quotes) => {
                 Err(fail(UnsupportedKind::LeadingEquals, at))
             }
-            b'~' if so_far.is_some_and(Parts::is_empty) => {
+            b'~' if so_far.is_some_and(Parts::is_only_empty_quotes) => {
                 Err(fail(UnsupportedKind::TildeForm, at))
             }
             b'^' | b'#' => Err(fail(UnsupportedKind::ExtendedGlob, at)),
