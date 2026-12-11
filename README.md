@@ -102,7 +102,8 @@ unquoted `$X`, globs, other redirects such as `> file` or `<`, subshells,
 braces, assignments, `&`) is Ask, whatever the command. So are three forms
 bash reads as plain text and zsh may expand: an unquoted word that starts
 with `=`, an unquoted `^`, and an unquoted `#` inside a word. Quoted, they
-are plain text (`git show 'HEAD^'`).
+are plain text (`git show 'HEAD^'`). An unquoted `=` or `~` after nothing but
+empty quotes (`""~`) is Ask too, since zsh drops the quotes and expands it.
 
 The embedded catalog (`catalog/*.toml`) covers read-mostly shell tools, `fd`
 (without `-x`, `-X` and `-l`), `eza`, `tree`, read commands of `git`, its

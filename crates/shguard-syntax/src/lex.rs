@@ -134,8 +134,8 @@ pub enum UnsupportedKind {
     /// zsh extended-glob operators.
     #[error("unquoted `^`, or `#` inside a word")]
     ExtendedGlob,
-    /// An unquoted `=` at the start of a word: zsh reads `=cmd` as the path
-    /// of `cmd`.
+    /// An unquoted `=` at the start of a word, or after nothing but empty
+    /// quotes: zsh reads `=cmd` as the path of `cmd`.
     #[error("word starting with an unquoted `=`")]
     LeadingEquals,
     #[error("unquoted `$`")]
@@ -171,7 +171,8 @@ pub enum UnsupportedKind {
     #[error("backslash at end of input")]
     BackslashAtEnd,
     /// A leading `~` followed by something other than the end of the word
-    /// or `/`.
+    /// or `/`, or an unquoted `~` after nothing but empty quotes (zsh expands
+    /// it, bash does not).
     #[error("tilde form other than a bare `~`")]
     TildeForm,
     /// An unquoted `~` after `=` or `:` in an assignment-shaped word.
@@ -352,6 +353,10 @@ impl Parts {
         if !matches!(&old, LexPart::Lit { bytes, .. } if bytes.is_empty()) {
             self.init.push(old);
         }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.init.is_empty() && matches!(&self.last, LexPart::Lit { bytes, .. } if bytes.is_empty())
     }
 
     /// Where bash tilde-expands outside POSIX mode: an unquoted `=` or `:`
@@ -568,7 +573,14 @@ impl Lexer<'_> {
             // Not literals, although bash reads them as such: the command may
             // run in the user's zsh, where `=cmd` is the path of `cmd` and,
             // under EXTENDED_GLOB, a word with `^` or `#` is a glob.
-            b'=' if so_far.is_none() => Err(fail(UnsupportedKind::LeadingEquals, at)),
+            // Empty quotes before it do not help: zsh drops them and still
+            // expands `""=cmd` and `""~`.
+            b'=' if so_far.is_none_or(Parts::is_empty) => {
+                Err(fail(UnsupportedKind::LeadingEquals, at))
+            }
+            b'~' if so_far.is_some_and(Parts::is_empty) => {
+                Err(fail(UnsupportedKind::TildeForm, at))
+            }
             b'^' | b'#' => Err(fail(UnsupportedKind::ExtendedGlob, at)),
             b'~' if so_far.is_none() => {
                 let next = self.peek_at(1);
