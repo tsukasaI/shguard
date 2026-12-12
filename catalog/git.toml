@@ -32,9 +32,12 @@ positionals = []
 # placeholders of --pretty/--format still do, which is P3), -O<orderfile>, -L, -c,
 # -C, --no-pager (a global option) and the abbreviated long options (git
 # accepts `--max-c=5`; here only the full name matches). `-<number>` (`-5`,
-# `-15`) is read as a cluster of the digit flags 0-9 listed after `-n`; a
-# cluster git rejects (`-5p`, which is not all digits) is a git error, never
-# another meaning.
+# `-15`) is read as a cluster of the digit flags 0-9 listed after `-n`.
+# Value options are `optional`, not `takes`: git reads log argv in two passes
+# and log's revision options do not cluster, so a separate value word can
+# reach git as an option (`--src-prefix --source --dst-prefix --output=F`).
+# `-L`, `--decorate-refs` and `--decorate-refs-exclude` must stay off these
+# rows: git's first pass (builtin/log.c) takes their next word unconditionally.
 # Revisions and paths share one operand slot, so both take the `path` role:
 # a range (`a..b`) is fine, but a `..` path segment is asked.
 [[row]]
@@ -93,7 +96,7 @@ long = "word-diff"
 value = { optional = "inert" }
 [[row.opt]]
 long = "word-diff-regex"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "abbrev"
 value = { optional = "inert" }
@@ -109,7 +112,7 @@ long = "patience"
 long = "histogram"
 [[row.opt]]
 long = "diff-algorithm"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 short = "w"
 long = "ignore-all-space"
@@ -128,10 +131,10 @@ long = "unified"
 value = { optional = "inert" }
 [[row.opt]]
 long = "src-prefix"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "dst-prefix"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "no-prefix"
 [[row.opt]]
@@ -150,13 +153,13 @@ value = { optional = "inert" }
 long = "no-renames"
 [[row.opt]]
 long = "diff-filter"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 short = "G"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 short = "S"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "pickaxe-all"
 [[row.opt]]
@@ -166,7 +169,7 @@ short = "W"
 long = "function-context"
 [[row.opt]]
 long = "inter-hunk-context"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "no-ext-diff"
 [[row.opt]]
@@ -199,7 +202,7 @@ long = "relative-date"
 [[row.opt]]
 short = "n"
 long = "max-count"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 short = "0"
 [[row.opt]]
@@ -222,28 +225,28 @@ short = "8"
 short = "9"
 [[row.opt]]
 long = "skip"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "since"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "after"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "until"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "before"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "author"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "committer"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "grep"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "all-match"
 [[row.opt]]
@@ -522,7 +525,7 @@ long = "word-diff"
 value = { optional = "inert" }
 [[row.opt]]
 long = "word-diff-regex"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "abbrev"
 value = { optional = "inert" }
@@ -538,7 +541,7 @@ long = "patience"
 long = "histogram"
 [[row.opt]]
 long = "diff-algorithm"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 short = "w"
 long = "ignore-all-space"
@@ -557,10 +560,10 @@ long = "unified"
 value = { optional = "inert" }
 [[row.opt]]
 long = "src-prefix"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "dst-prefix"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "no-prefix"
 [[row.opt]]
@@ -579,13 +582,13 @@ value = { optional = "inert" }
 long = "no-renames"
 [[row.opt]]
 long = "diff-filter"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 short = "G"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 short = "S"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "pickaxe-all"
 [[row.opt]]
@@ -595,7 +598,7 @@ short = "W"
 long = "function-context"
 [[row.opt]]
 long = "inter-hunk-context"
-value = { takes = "inert" }
+value = { optional = "inert" }
 [[row.opt]]
 long = "no-ext-diff"
 [[row.opt]]
