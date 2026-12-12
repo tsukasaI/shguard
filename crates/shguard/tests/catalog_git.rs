@@ -3277,8 +3277,7 @@ fn p2_audit_git_rows_issue_1253() {
             ],
             Decision::Block,
         ),
-        // #1404-audit git-1/git-2: a value is read inline only, so a bare value
-        // option or a cluster ending in one is a git error or cuts argv at `--`.
+        // #1405
         (
             &["git log", "git show"],
             &["{c} -G", "{c} -S"],
@@ -4068,8 +4067,7 @@ fn p2_audit_git_rows_issue_1253() {
             ],
             Decision::Allow,
         ),
-        // #1404-audit git-1/git-2: a value is read inline only, so a bare value
-        // option or a cluster ending in one is a git error or cuts argv at `--`.
+        // #1405
         (
             &[
                 "git log --author",
@@ -4300,7 +4298,6 @@ fn p2_audit_git_rows_issue_1253() {
         "git push origin '~x'",
         "git fetch -- '~/x'",
         "git log -- '~/x'",
-        "git log --grep '~x'",
         "git add '~x'",
         "git push '~'/x main",
         "git push \"~\"x main",
@@ -4330,9 +4327,40 @@ fn p2_audit_git_rows_issue_1253() {
             wrong.push(format!("`{cmd}`: {got:?}, want Allow"));
         }
     }
-    // #1404-audit git-1/git-2: git reads log and show argv in two passes and
-    // log's options do not cluster, so a separate value word can reach git as
-    // an option.
+    // #1405: a value is read inline only. git reads log and show argv in two
+    // passes and log's options do not cluster, so a separate value word can
+    // reach git as an option. git dies on a bare value option or a rejected
+    // cluster, and cuts argv at `--`, so those forms are Allow.
+    let log_value_options = [
+        "--word-diff-regex",
+        "--diff-algorithm",
+        "--src-prefix",
+        "--dst-prefix",
+        "--diff-filter",
+        "-G",
+        "-S",
+        "--inter-hunk-context",
+        "-n",
+        "--max-count",
+        "--skip",
+        "--since",
+        "--after",
+        "--until",
+        "--before",
+        "--author",
+        "--committer",
+        "--grep",
+    ];
+    let show_value_options = [
+        "--word-diff-regex",
+        "--diff-algorithm",
+        "--src-prefix",
+        "--dst-prefix",
+        "--diff-filter",
+        "-G",
+        "-S",
+        "--inter-hunk-context",
+    ];
     let first_pass_words = [
         "--source",
         "--no-source",
@@ -4354,18 +4382,24 @@ fn p2_audit_git_rows_issue_1253() {
         "-pn", "-un", "-sn", "-zn", "-wn", "-bn", "-an", "-Rn", "-Wn", "-iG", "-iS", "-in", "-EG",
         "-ES", "-En", "-FG", "-FS", "-Fn", "-5S",
     ];
-    let mut issue_1404_ask: Vec<String> = Vec::new();
+    let mut issue_1405_ask: Vec<String> = Vec::new();
+    for option in log_value_options {
+        issue_1405_ask.push(format!("git log {option} --output=F"));
+    }
+    for option in show_value_options {
+        issue_1405_ask.push(format!("git show {option} --output=F"));
+    }
     for head in ["git log", "git show"] {
         for word in first_pass_words {
-            issue_1404_ask.push(format!(
+            issue_1405_ask.push(format!(
                 "{head} --src-prefix {word} --dst-prefix --output=F"
             ));
         }
     }
     for pair in cluster_pairs {
-        issue_1404_ask.push(format!("git log {pair} --output=F"));
+        issue_1405_ask.push(format!("git log {pair} --output=F"));
     }
-    issue_1404_ask.extend(
+    issue_1405_ask.extend(
         [
             "git log --decorate-refs -- --output=x",
             "git log -L1,1:f -- --output=x",
@@ -4373,16 +4407,28 @@ fn p2_audit_git_rows_issue_1253() {
             "git show --end-of-options --output=x",
             "git log --author 井上",
             "git log --grep x/.ssh/y",
+            "git log --grep '~x'",
+            "git log --grep .env",
+            "git log -S id_rsa",
+            "git log --author /x",
+            "git log --grep :x",
+            "git log --grep +1",
+            "git log --grep a/../b",
+            "git log -S -x",
+            "git log --grep -foo",
         ]
         .map(String::from),
     );
-    for cmd in &issue_1404_ask {
+    for cmd in &issue_1405_ask {
         let got = common::decide(&l, cmd);
         if got != Decision::Ask {
             wrong.push(format!("`{cmd}`: {got:?}, want Ask"));
         }
     }
-    let issue_1404_allow: &[&str] = &[
+    let issue_1405_allow: &[&str] = &[
+        "git log --author -- --output=x",
+        "git log --since -- --output=x",
+        "git log -pS -- --output=x",
         "git log -n 5",
         "git log -n5",
         "git log --author alice",
@@ -4398,7 +4444,7 @@ fn p2_audit_git_rows_issue_1253() {
         "git log -S -- -x",
         "git log --max-count",
     ];
-    for cmd in issue_1404_allow {
+    for cmd in issue_1405_allow {
         let got = common::decide(&l, cmd);
         if got != Decision::Allow {
             wrong.push(format!("`{cmd}`: {got:?}, want Allow"));

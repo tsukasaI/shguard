@@ -4,11 +4,12 @@
 
 ### Changed
 
-- The `git log` and `git show` rows read the value of `--grep`, `--author`,
-  `--committer`, `-S`, `-G`, `-n`/`--max-count`, `--skip`, `--since`, `--after`,
-  `--until`, `--before`, `--diff-filter`, `--diff-algorithm`, `--src-prefix`,
-  `--dst-prefix`, `--word-diff-regex` and `--inter-hunk-context` inline only
-  (`optional`). A separate value word is now an operand or an option, so
+- The `git log` and `git show` rows read the value of `-S`, `-G`,
+  `--diff-filter`, `--diff-algorithm`, `--src-prefix`, `--dst-prefix`,
+  `--word-diff-regex` and `--inter-hunk-context` inline only (`optional`); the
+  `git log` row does the same for `--grep`, `--author`, `--committer`,
+  `-n`/`--max-count`, `--skip`, `--since`, `--after`, `--until` and `--before`
+  (#1405). A separate value word is now an operand or an option, so
   `--src-prefix --source --dst-prefix --output=F` is Ask, as are
   `--grep '~x'`, `--grep .env`, `--author /x` and `--author 井上`; the glued
   forms (`--grep='~x'`, `--author=井上`, `-S:x`) stay Allow. Some bare and
