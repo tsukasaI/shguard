@@ -164,8 +164,14 @@ pub fn component_l(p: Seq<u8>, k: Seq<u8>, whole: bool) -> bool {
 
 #[cfg(creusot)]
 #[logic(open)]
+pub fn sub_at_l(p: Seq<u8>, k: Seq<u8>, i: Int) -> bool {
+    pearlite! { 0 <= i && i + p.len() <= k.len() && k.subsequence(i, i + p.len()) == p }
+}
+
+#[cfg(creusot)]
+#[logic(open)]
 pub fn contains_l(p: Seq<u8>, k: Seq<u8>) -> bool {
-    pearlite! { exists<i> 0 <= i && i + p.len() <= k.len() && k.subsequence(i, i + p.len()) == p }
+    pearlite! { exists<i> sub_at_l(p, k, i) }
 }
 
 #[cfg(creusot)]
@@ -479,15 +485,14 @@ fn component(k: &[u8], p: &[u8], whole: bool) -> bool {
 fn contains(k: &[u8], p: &[u8]) -> bool {
     if p.len() > k.len() {
         #[cfg(creusot)]
-        proof_assert!(forall<j> !(0 <= j && j + p@.len() <= k@.len()));
+        proof_assert!(forall<j> !sub_at_l(p@, k@, j));
         return false;
     }
     let last = k.len() - p.len();
     let mut i: usize = 0;
     #[cfg_attr(creusot, variant(last@ - i@))]
     #[cfg_attr(creusot, invariant(i@ <= last@))]
-    #[cfg_attr(creusot, invariant(forall<j> 0 <= j && j < i@
-        ==> k@.subsequence(j, j + p@.len()) != p@))]
+    #[cfg_attr(creusot, invariant(forall<j> 0 <= j && j < i@ ==> !sub_at_l(p@, k@, j)))]
     while i < last {
         if eq_at(k, i, p) {
             return true;
@@ -496,10 +501,9 @@ fn contains(k: &[u8], p: &[u8]) -> bool {
     }
     let hit = eq_at(k, last, p);
     #[cfg(creusot)]
-    proof_assert!(hit || forall<j> 0 <= j && j <= last@ ==> k@.subsequence(j, j + p@.len()) != p@);
+    proof_assert!(hit || forall<j> 0 <= j && j <= last@ ==> !sub_at_l(p@, k@, j));
     #[cfg(creusot)]
-    proof_assert!(hit || forall<j> !(0 <= j && j + p@.len() <= k@.len()
-        && k@.subsequence(j, j + p@.len()) == p@));
+    proof_assert!(hit || forall<j> !sub_at_l(p@, k@, j));
     hit
 }
 
