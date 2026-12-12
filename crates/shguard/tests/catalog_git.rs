@@ -4269,9 +4269,7 @@ fn p2_audit_git_rows_issue_1253() {
             wrong.push(format!("`{cmd}`: {got:?}, want Allow"));
         }
     }
-    // git-4: git's update_local_ref skips the fast-forward check for a
-    // non-commit object, so any fetch operand with a `:` can rewrite a local
-    // ref; an scp-form remote or `<helper>::` remote also carries a `:`.
+    // git-4: `git-fetch-explicit-dst`.
     let git_4_ask: &[&str] = &[
         "git fetch . 0123456789abcdef0123456789abcdef01234567:refs/backup/main",
         "git fetch . 0123456789abcdef0123456789abcdef01234567:backup/main",
@@ -4491,7 +4489,7 @@ fn p2_audit_git_rows_issue_1253() {
     // block, except the #1098, #1100, #1319 and #1321 groups, which stay Allow
     // as recorded known limits.
     let divergences: &[&str] = &[
-        // #1098: accepted known limit (scp-like and <helper>:: remotes of push and remote prune; fetch asks, see git-4), no fix planned
+        // #1098: accepted known limit (scp-like and <helper>:: remotes; fetch asks since git-4), no fix planned
         "git push host:path main",
         "git push user@host:path main",
         "git push git@github.com:o/r.git main",

@@ -1371,8 +1371,6 @@ targets = [{ pat = "ext::", kind = "prefix" }]
 outcome = "ask"
 reason = "an `ext::` remote runs a command"
 
-# Not covered here: other `<helper>::` remotes. The scp form `user@host:path`
-# asks through `git-fetch-explicit-dst`, which reads any `:`.
 [[rule]]
 id = "git-fetch-ext-or-url-remote"
 key = ["git", "fetch"]

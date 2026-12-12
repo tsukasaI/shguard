@@ -131,9 +131,9 @@ fn build_target(file: &str, rule: &str, t: &TargetDto, errs: &mut Vec<LoadError>
         PatKindDto::ComponentPrefix => PatKind::ComponentPrefix,
         PatKindDto::Contains => PatKind::Contains,
     };
-    // A `~` lead is an opaque part, which the kernel treats as matching
-    // anything, so a `contains` target with one would cover every word. A
-    // `/` lead is a plain byte and stays allowed.
+    // `contains` reads the key, which drops a `~` lead, so `~/x` would match
+    // any word containing `/x`. A `/` lead is a plain byte of the key and
+    // stays allowed.
     if matches!(kind, PatKind::Contains) && t.pat.starts_with('~') {
         errs.push(LoadError::AnchoredComponentTarget {
             file: file.to_owned(),
