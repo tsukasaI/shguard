@@ -1084,7 +1084,8 @@ long = "no-status"
 # Downloads objects and updates remote-tracking refs. The remote and the
 # refspecs are `path` words so the rules below can target them; a `+`
 # refspec (a forced local update) is a `+` word, which the row rejects in
-# option position and a rule asks after `--`. Left out: --upload-pack (runs
+# option position and a rule asks after `--`. A word with a `:` (a refspec
+# destination) asks through a rule. Left out: --upload-pack (runs
 # a program on the remote side of a local or ssh transport), -f/--force,
 # -p/--prune and -P/--prune-tags (delete local refs and tags, which have no
 # reflog), --depth, --deepen and --shallow-since (make a full clone
@@ -1370,8 +1371,8 @@ targets = [{ pat = "ext::", kind = "prefix" }]
 outcome = "ask"
 reason = "an `ext::` remote runs a command"
 
-# Not covered, as for push: the scp form `user@host:path` and other
-# `<helper>::` remotes.
+# Not covered here: other `<helper>::` remotes. The scp form `user@host:path`
+# asks through `git-fetch-explicit-dst`, which reads any `:`.
 [[rule]]
 id = "git-fetch-ext-or-url-remote"
 key = ["git", "fetch"]
@@ -1416,6 +1417,16 @@ key = ["git", "fetch"]
 targets = [{ pat = "+", kind = "prefix" }]
 outcome = "ask"
 reason = "a `+` refspec force-updates a local ref"
+
+# Not only `+`: git's update_local_ref skips the fast-forward check when the
+# old or new object is not a commit, so any `src:dst` can rewrite a local ref.
+# A `:` word also covers an scp-form remote.
+[[rule]]
+id = "git-fetch-explicit-dst"
+key = ["git", "fetch"]
+targets = [{ pat = ":", kind = "contains" }]
+outcome = "ask"
+reason = "a refspec with a destination can overwrite a local ref, a ref that is not a commit included"
 
 # Same targets as `cat-ask-credential-dirs` in core.toml (#1113): `git add .env`,
 # `git add -N .env` and `git log -p -- .env` would put the file where

@@ -4060,11 +4060,7 @@ fn p2_audit_git_rows_issue_1253() {
         ),
         // git refuses rsync remotes (transport_get dies), so these are no divergence.
         (
-            &[
-                "git push rsync://h/r",
-                "git push 'Rsync://x'",
-                "git fetch rsync://h/x",
-            ],
+            &["git push rsync://h/r", "git push 'Rsync://x'"],
             Decision::Allow,
         ),
         // #1405
@@ -4231,7 +4227,7 @@ fn p2_audit_git_rows_issue_1253() {
         }
     }
     // #1317: a remote named `ftp`, other schemes and rsync (git refuses it)
-    // stay Allow.
+    // stay Allow; a fetch operand with a `:` asks (git-4).
     let issue_1317_ask: &[&str] = &[
         "git push ftp://h/r",
         "git push 'Ftp://x'",
@@ -4263,12 +4259,52 @@ fn p2_audit_git_rows_issue_1253() {
         "git push ftp",
         "git push ftpx://x",
         "git push ftp+ssh://x",
-        "git fetch ftp+ssh://x",
         "git push rsync://h/r",
         "git push host:path main",
         "git push user@host:path main",
     ];
     for cmd in issue_1317_allow {
+        let got = common::decide(&l, cmd);
+        if got != Decision::Allow {
+            wrong.push(format!("`{cmd}`: {got:?}, want Allow"));
+        }
+    }
+    // git-4: git's update_local_ref skips the fast-forward check for a
+    // non-commit object, so any fetch operand with a `:` can rewrite a local
+    // ref; an scp-form remote or `<helper>::` remote also carries a `:`.
+    let git_4_ask: &[&str] = &[
+        "git fetch . 0123456789abcdef0123456789abcdef01234567:refs/backup/main",
+        "git fetch . 0123456789abcdef0123456789abcdef01234567:backup/main",
+        "git fetch origin main:main",
+        "git fetch origin 'refs/heads/*:refs/remotes/x/*'",
+        "git fetch origin -- main:main",
+        "git fetch -- origin main:x",
+        "git fetch origin :x",
+        "git fetch origin +a:b",
+        "git fetch host:path",
+        "git fetch user@host:path",
+        "git fetch evil.example:repo",
+        "git fetch git@evil:x",
+        "git fetch -- host:path",
+        "git fetch --multiple host:path",
+        "git fetch 'foo::bar'",
+        "git fetch rsync://h/x",
+        "git fetch ftp+ssh://x",
+    ];
+    for cmd in git_4_ask {
+        let got = common::decide(&l, cmd);
+        if got != Decision::Ask {
+            wrong.push(format!("`{cmd}`: {got:?}, want Ask"));
+        }
+    }
+    let git_4_allow: &[&str] = &[
+        "git fetch",
+        "git fetch .",
+        "git fetch origin",
+        "git fetch origin main",
+        "git fetch x/y main",
+    ];
+    for cmd in git_4_allow {
         let got = common::decide(&l, cmd);
         if got != Decision::Allow {
             wrong.push(format!("`{cmd}`: {got:?}, want Allow"));
@@ -4455,7 +4491,7 @@ fn p2_audit_git_rows_issue_1253() {
     // block, except the #1098, #1100, #1319 and #1321 groups, which stay Allow
     // as recorded known limits.
     let divergences: &[&str] = &[
-        // #1098: accepted known limit (scp-like and <helper>:: remotes), no fix planned
+        // #1098: accepted known limit (scp-like and <helper>:: remotes of push and remote prune; fetch asks, see git-4), no fix planned
         "git push host:path main",
         "git push user@host:path main",
         "git push git@github.com:o/r.git main",
@@ -4470,13 +4506,6 @@ fn p2_audit_git_rows_issue_1253() {
         "git push host:path",
         "git push 'foo::bar' main",
         "git push 'ext:sh'",
-        "git fetch host:path",
-        "git fetch user@host:path",
-        "git fetch evil.example:repo",
-        "git fetch git@evil:x",
-        "git fetch -- host:path",
-        "git fetch --multiple host:path",
-        "git fetch 'foo::bar'",
         "git remote prune host:path",
         "git remote prune git@evil:x",
         "git remote prune 'foo::bar'",

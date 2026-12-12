@@ -49,6 +49,9 @@ pub enum PatKind {
     /// Like `Component`, but the pattern's end need not be a segment's end:
     /// it starts a segment (`.env.` covers `sub/.env.local`).
     ComponentPrefix,
+    /// The pattern's bytes occur anywhere in the word, across segments
+    /// (`:` covers `main:main`).
+    Contains,
 }
 
 /// A target pattern. It reuses [`Part`], so `~/.bashrc` is

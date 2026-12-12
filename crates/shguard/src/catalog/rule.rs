@@ -129,7 +129,19 @@ fn build_target(file: &str, rule: &str, t: &TargetDto, errs: &mut Vec<LoadError>
         PatKindDto::Under => PatKind::Under,
         PatKindDto::Component => PatKind::Component,
         PatKindDto::ComponentPrefix => PatKind::ComponentPrefix,
+        PatKindDto::Contains => PatKind::Contains,
     };
+    // A `~` lead is an opaque part, which the kernel treats as matching
+    // anything, so a `contains` target with one would cover every word. A
+    // `/` lead is a plain byte and stays allowed.
+    if matches!(kind, PatKind::Contains) && t.pat.starts_with('~') {
+        errs.push(LoadError::AnchoredComponentTarget {
+            file: file.to_owned(),
+            rule: rule.to_owned(),
+            pat: t.pat.clone(),
+        });
+        return None;
+    }
     // A component pattern is matched against the segments of the word's
     // key, which has no `~` and whose segments never start with `/`, so a
     // `~` or `/` lead could only ever match at the key's start, which is
@@ -147,9 +159,11 @@ fn build_target(file: &str, rule: &str, t: &TargetDto, errs: &mut Vec<LoadError>
     // Words keep `..` unresolved (`a/../.ssh` is not `.ssh`), so a component
     // that is `..` would match a traversal, not a name. `exact`, `prefix`
     // and `under` compare whole normalized forms on both sides and stay
-    // coherent with `..`, so only the component kinds refuse it.
-    if matches!(kind, PatKind::Component | PatKind::ComponentPrefix)
-        && t.pat.split('/').any(|seg| seg == "..")
+    // coherent with `..`, so only the component kinds and `contains` refuse it.
+    if matches!(
+        kind,
+        PatKind::Component | PatKind::ComponentPrefix | PatKind::Contains
+    ) && t.pat.split('/').any(|seg| seg == "..")
     {
         errs.push(LoadError::DotDotTarget {
             file: file.to_owned(),
