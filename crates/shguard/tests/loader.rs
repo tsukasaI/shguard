@@ -1028,8 +1028,16 @@ fn targets_must_be_in_normal_form() {
             );
         }
     }
+    for pat in ["~/x", "~"] {
+        let errs = errors(&target(pat, "contains"));
+        assert!(
+            errs.iter()
+                .any(|e| matches!(e, LoadError::AnchoredComponentTarget { .. })),
+            "{pat} contains: {errs:?}"
+        );
+    }
     for pat in ["..", "a/..", "../b"] {
-        for kind in ["component", "component_prefix"] {
+        for kind in ["component", "component_prefix", "contains"] {
             let errs = errors(&target(pat, kind));
             assert!(
                 errs.iter()
@@ -1038,7 +1046,13 @@ fn targets_must_be_in_normal_form() {
             );
         }
     }
-    for kind in ["prefix", "under", "component", "component_prefix"] {
+    for kind in [
+        "prefix",
+        "under",
+        "component",
+        "component_prefix",
+        "contains",
+    ] {
         let errs = errors(&target(".", kind));
         assert!(
             errs.iter()
@@ -1061,6 +1075,8 @@ fn targets_must_be_in_normal_form() {
         (".ssh", "component"),
         (".config/gh", "component"),
         (".env.", "component_prefix"),
+        (":", "contains"),
+        ("/x", "contains"),
     ] {
         assert!(load_one(&target(pat, kind)).is_ok(), "{pat} {kind}");
     }
