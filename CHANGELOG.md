@@ -4,6 +4,16 @@
 
 ### Changed
 
+- The `git log` and `git show` rows read the value of `--grep`, `--author`,
+  `--committer`, `-S`, `-G`, `-n`/`--max-count`, `--skip`, `--since`, `--after`,
+  `--until`, `--before`, `--diff-filter`, `--diff-algorithm`, `--src-prefix`,
+  `--dst-prefix`, `--word-diff-regex` and `--inter-hunk-context` inline only
+  (`optional`). A separate value word is now an operand or an option, so
+  `--src-prefix --source --dst-prefix --output=F` is Ask, as are
+  `--grep '~x'`, `--grep .env`, `--author /x` and `--author 井上`; the glued
+  forms (`--grep='~x'`, `--author=井上`, `-S:x`) stay Allow. Some bare and
+  cluster forms become Allow because git dies on them or cuts argv at `--`
+  (`git log --author`, `-n`, `-pS`, `--grep -- --output=x`).
 - A call that does not start at the project root is decided as if a `cd` had
   already run on its line: relative path words and `cwd_sensitive` rows are
   Ask. The `cd` of one Claude Code Bash call carries over to the next, so
