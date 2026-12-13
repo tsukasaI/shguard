@@ -515,28 +515,22 @@ fn pat_match(pat: &Pat, w: &PathView) -> bool {
         return true;
     }
     match pat.kind {
-        PatKind::Component => return component(&w.key, &p.key, true),
-        PatKind::ComponentPrefix => return component(&w.key, &p.key, false),
-        PatKind::Contains => return contains(&w.key, &p.key),
-        PatKind::Exact | PatKind::Prefix | PatKind::Under => {}
-    }
-    if p.tilde != w.tilde {
-        return !p.tilde
-            && <[u8]>::is_empty(&p.lead)
-            && match pat.kind {
-                PatKind::Prefix => true,
-                PatKind::Exact
-                | PatKind::Under
-                | PatKind::Component
-                | PatKind::ComponentPrefix
-                | PatKind::Contains => false,
-            };
-    }
-    match pat.kind {
-        PatKind::Exact => !w.more && (bytes_eq(&w.norm, &p.lead) || bytes_eq(&w.key, &p.key)),
-        PatKind::Prefix => starts_with(&w.norm, &p.lead) || starts_with(&w.key, &p.key),
-        PatKind::Under => under(&w.norm, &p.lead) || under(&w.key, &p.key),
-        PatKind::Component | PatKind::ComponentPrefix | PatKind::Contains => false,
+        PatKind::Component => component(&w.key, &p.key, true),
+        PatKind::ComponentPrefix => component(&w.key, &p.key, false),
+        PatKind::Contains => contains(&w.key, &p.key),
+        PatKind::Exact => {
+            p.tilde == w.tilde
+                && !w.more
+                && (bytes_eq(&w.norm, &p.lead) || bytes_eq(&w.key, &p.key))
+        }
+        PatKind::Prefix => {
+            if p.tilde != w.tilde {
+                !p.tilde && <[u8]>::is_empty(&p.lead)
+            } else {
+                starts_with(&w.norm, &p.lead) || starts_with(&w.key, &p.key)
+            }
+        }
+        PatKind::Under => p.tilde == w.tilde && (under(&w.norm, &p.lead) || under(&w.key, &p.key)),
     }
 }
 
