@@ -4227,7 +4227,7 @@ fn p2_audit_git_rows_issue_1253() {
         }
     }
     // #1317: a remote named `ftp`, other schemes and rsync (git refuses it)
-    // stay Allow; a fetch operand with a `:` asks (git-4).
+    // stay Allow; a fetch operand with a `:` asks (#1406).
     let issue_1317_ask: &[&str] = &[
         "git push ftp://h/r",
         "git push 'Ftp://x'",
@@ -4269,7 +4269,7 @@ fn p2_audit_git_rows_issue_1253() {
             wrong.push(format!("`{cmd}`: {got:?}, want Allow"));
         }
     }
-    // git-4: `git-fetch-explicit-dst`.
+    // #1406: `git-fetch-explicit-dst`.
     let git_4_ask: &[&str] = &[
         "git fetch . 0123456789abcdef0123456789abcdef01234567:refs/backup/main",
         "git fetch . 0123456789abcdef0123456789abcdef01234567:backup/main",
@@ -4316,6 +4316,10 @@ fn p2_audit_git_rows_issue_1253() {
         "git fetch origin refs/pull/1/head:pr1",
         "git fetch origin main:",
         "git fetch origin :",
+        "git fetch -j 2 origin a:b",
+        "git fetch --jobs=2 origin a:b",
+        "git fetch origin \"a\"\":b\"",
+        "git fetch origin a':'b",
     ];
     for cmd in git_4_ask {
         let got = common::decide(&l, cmd);
@@ -4329,6 +4333,7 @@ fn p2_audit_git_rows_issue_1253() {
         "git fetch origin",
         "git fetch origin main",
         "git fetch x/y main",
+        "git fetch origin tag v1",
     ];
     for cmd in git_4_allow {
         let got = common::decide(&l, cmd);
@@ -4517,7 +4522,7 @@ fn p2_audit_git_rows_issue_1253() {
     // block, except the #1098, #1100, #1319 and #1321 groups, which stay Allow
     // as recorded known limits.
     let divergences: &[&str] = &[
-        // #1098: accepted known limit (scp-like and <helper>:: remotes; fetch asks since git-4), no fix planned
+        // #1098: accepted known limit (scp-like and <helper>:: remotes; fetch asks since #1406), no fix planned
         "git push host:path main",
         "git push user@host:path main",
         "git push git@github.com:o/r.git main",

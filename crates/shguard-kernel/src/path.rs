@@ -686,7 +686,7 @@ pub(crate) fn inline_path_check(w: &Word, off: usize, cwd: bool) -> Option<Unkno
 
 #[cfg(test)]
 mod tests {
-    use super::{component, inline_hit, inline_path_check, word_path_check};
+    use super::{component, contains, inline_hit, inline_path_check, word_path_check};
     use crate::ast::{Opaque, Part, Word};
     use crate::rule::{Pat, PatKind};
     use crate::verdict::UnknownKind;
@@ -713,6 +713,20 @@ mod tests {
         assert!(component(b"a/b/c", b"b", true));
         assert!(component(b"a/bc", b"b", false));
         assert!(!component(b"a/bc", b"b", true));
+    }
+
+    #[test]
+    fn contains_edges() {
+        assert!(contains(b"", b""));
+        assert!(contains(b"x", b""));
+        assert!(!contains(b"", b"x"));
+        assert!(contains(b"x", b"x"));
+        assert!(contains(b"a::b", b"::"));
+        assert!(!contains(b"a:b:", b"::"));
+        assert!(!contains(b"ab", b"abc"));
+        assert!(contains(b"xabc", b"abc"));
+        assert!(contains(b"abcx", b"abc"));
+        assert!(contains(b"a/b", b"/"));
     }
 
     #[test]

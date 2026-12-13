@@ -1146,8 +1146,9 @@ long = "verbose"
 
 # Deletes the refs that the remote no longer has. The operand is a configured
 # remote name or, failing that, a URL; `git-remote-prune-ext-or-url-remote`
-# asks the URL and `ext::` forms. Not covered, as for fetch: the scp form
-# `user@host:path` and relative paths. With the default refspec it touches
+# asks the URL and `ext::` forms. Not covered: the scp form
+# `user@host:path` (fetch asks it through `git-fetch-explicit-dst`) and
+# relative paths. With the default refspec it touches
 # only `refs/remotes/<name>/*`. In a mirror remote (`+refs/*:refs/*`, made by
 # `git clone --mirror`) it deletes the local branches and tags the remote
 # lacks, as `git fetch origin` already force-updates every ref there. It runs
@@ -1390,7 +1391,7 @@ outcome = "ask"
 reason = "an `ext::` remote runs a command; a URL remote is not a configured remote name"
 
 # `git remote prune` falls back to a URL when the operand is not a configured
-# remote, so it needs the same targets as fetch.
+# remote, so it needs the same URL targets as `git-fetch-ext-or-url-remote`.
 [[rule]]
 id = "git-remote-prune-ext-or-url-remote"
 key = ["git", "remote", "prune"]
@@ -1424,7 +1425,7 @@ id = "git-fetch-explicit-dst"
 key = ["git", "fetch"]
 targets = [{ pat = ":", kind = "contains" }]
 outcome = "ask"
-reason = "a refspec with a destination can overwrite a local ref, a ref that is not a commit included"
+reason = "a refspec destination can overwrite a local ref, a non-commit one included; a URL or scp-form remote is not a configured remote name"
 
 # Same targets as `cat-ask-credential-dirs` in core.toml (#1113): `git add .env`,
 # `git add -N .env` and `git log -p -- .env` would put the file where

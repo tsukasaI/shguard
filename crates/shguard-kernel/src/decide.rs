@@ -1202,6 +1202,11 @@ mod tests {
         for w in ["main", "origin", ".", "a/b"] {
             assert!(!rm_hits(&colon, w), "{w}");
         }
+        let double = pat("::", PatKind::Contains);
+        assert!(rm_hits(&double, "a::b"));
+        assert!(!rm_hits(&double, "a:b:"));
+        assert!(!rm_hits(&pat("abc", PatKind::Contains), "ab"));
+        assert!(rm_hits(&pat("MAIN:", PatKind::Contains), "main:x"));
     }
 
     #[test]
