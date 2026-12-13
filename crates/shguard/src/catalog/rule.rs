@@ -133,8 +133,8 @@ fn build_target(file: &str, rule: &str, t: &TargetDto, errs: &mut Vec<LoadError>
     };
     // `contains` reads the key, which drops a `~` lead, so `~/x` would match
     // any word containing `/x`. A `/` lead is a plain byte of the key and
-    // stays allowed. A `literal_tilde` target is refused too: the key of the
-    // quoted word has no `~` either.
+    // stays allowed. A `literal_tilde` target is refused too, although its key
+    // keeps the `~`, so that one rule covers every `~` lead.
     if matches!(kind, PatKind::Contains) && t.pat.starts_with('~') {
         errs.push(LoadError::AnchoredComponentTarget {
             file: file.to_owned(),
