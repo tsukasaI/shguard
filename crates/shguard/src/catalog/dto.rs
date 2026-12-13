@@ -138,6 +138,7 @@ pub(super) enum PatKindDto {
     Under,
     Component,
     ComponentPrefix,
+    Contains,
 }
 
 #[derive(Debug, Deserialize)]

@@ -4060,11 +4060,7 @@ fn p2_audit_git_rows_issue_1253() {
         ),
         // git refuses rsync remotes (transport_get dies), so these are no divergence.
         (
-            &[
-                "git push rsync://h/r",
-                "git push 'Rsync://x'",
-                "git fetch rsync://h/x",
-            ],
+            &["git push rsync://h/r", "git push 'Rsync://x'"],
             Decision::Allow,
         ),
         // #1405
@@ -4231,7 +4227,7 @@ fn p2_audit_git_rows_issue_1253() {
         }
     }
     // #1317: a remote named `ftp`, other schemes and rsync (git refuses it)
-    // stay Allow.
+    // stay Allow; a fetch operand with a `:` asks (#1406).
     let issue_1317_ask: &[&str] = &[
         "git push ftp://h/r",
         "git push 'Ftp://x'",
@@ -4263,12 +4259,83 @@ fn p2_audit_git_rows_issue_1253() {
         "git push ftp",
         "git push ftpx://x",
         "git push ftp+ssh://x",
-        "git fetch ftp+ssh://x",
         "git push rsync://h/r",
         "git push host:path main",
         "git push user@host:path main",
     ];
     for cmd in issue_1317_allow {
+        let got = common::decide(&l, cmd);
+        if got != Decision::Allow {
+            wrong.push(format!("`{cmd}`: {got:?}, want Allow"));
+        }
+    }
+    // #1406: `git-fetch-explicit-dst`.
+    let git_4_ask: &[&str] = &[
+        "git fetch . 0123456789abcdef0123456789abcdef01234567:refs/backup/main",
+        "git fetch . 0123456789abcdef0123456789abcdef01234567:backup/main",
+        "git fetch origin main:main",
+        "git fetch origin 'refs/heads/*:refs/remotes/x/*'",
+        "git fetch origin -- main:main",
+        "git fetch -- origin main:x",
+        "git fetch origin :x",
+        "git fetch origin +a:b",
+        "git fetch host:path",
+        "git fetch user@host:path",
+        "git fetch evil.example:repo",
+        "git fetch git@evil:x",
+        "git fetch -- host:path",
+        "git fetch --multiple host:path",
+        "git fetch 'foo::bar'",
+        "git fetch rsync://h/x",
+        "git fetch ftp+ssh://x",
+        "git fetch origin main:main --refmap=a:b",
+        "git fetch --refmap=a:b origin main",
+        "git fetch --refmap=a:b origin main:main",
+        "git fetch --end-of-options origin main:main",
+        "git fetch origin --end-of-options main:main",
+        "git fetch origin ':x'",
+        "git fetch origin \":x\"",
+        "git fetch origin main\\:x",
+        "git fetch origin MAIN:MAIN",
+        "git fetch origin Main:x",
+        "git fetch origin main -q main:x",
+        "git fetch origin main:x -q",
+        "git fetch -- ':'",
+        "git fetch origin -- ':'",
+        "git fetch origin ':'",
+        "git fetch ':'",
+        "git fetch origin 'a b:c'",
+        "git fetch origin main::x",
+        "git fetch origin refs/heads/main:refs/heads/main",
+        "git fetch origin main -- x:y",
+        "git fetch --multiple a b:c",
+        "git fetch 'c:/x'",
+        "git fetch -p origin main:x",
+        "git fetch origin ~/x:y",
+        "git fetch origin '~/x:y'",
+        "git fetch origin refs/pull/1/head:pr1",
+        "git fetch origin main:",
+        "git fetch origin :",
+        "git fetch -j 2 origin a:b",
+        "git fetch --jobs=2 origin a:b",
+        "git fetch origin \"a\"\":b\"",
+        "git fetch origin a':'b",
+    ];
+    for cmd in git_4_ask {
+        let got = common::decide(&l, cmd);
+        if got != Decision::Ask {
+            wrong.push(format!("`{cmd}`: {got:?}, want Ask"));
+        }
+    }
+    let git_4_allow: &[&str] = &[
+        "git fetch",
+        "git fetch .",
+        "git fetch origin",
+        "git fetch origin main",
+        "git fetch x/y main",
+        "git fetch origin tag v1",
+    ];
+    for cmd in git_4_allow {
         let got = common::decide(&l, cmd);
         if got != Decision::Allow {
             wrong.push(format!("`{cmd}`: {got:?}, want Allow"));
@@ -4455,7 +4522,7 @@ fn p2_audit_git_rows_issue_1253() {
     // block, except the #1098, #1100, #1319 and #1321 groups, which stay Allow
     // as recorded known limits.
     let divergences: &[&str] = &[
-        // #1098: accepted known limit (scp-like and <helper>:: remotes), no fix planned
+        // #1098: accepted known limit (scp-like and <helper>:: remotes; fetch asks since #1406), no fix planned
         "git push host:path main",
         "git push user@host:path main",
         "git push git@github.com:o/r.git main",
@@ -4470,13 +4537,6 @@ fn p2_audit_git_rows_issue_1253() {
         "git push host:path",
         "git push 'foo::bar' main",
         "git push 'ext:sh'",
-        "git fetch host:path",
-        "git fetch user@host:path",
-        "git fetch evil.example:repo",
-        "git fetch git@evil:x",
-        "git fetch -- host:path",
-        "git fetch --multiple host:path",
-        "git fetch 'foo::bar'",
         "git remote prune host:path",
         "git remote prune git@evil:x",
         "git remote prune 'foo::bar'",

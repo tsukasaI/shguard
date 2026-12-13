@@ -163,6 +163,18 @@ pub fn component_l(p: Seq<u8>, k: Seq<u8>, whole: bool) -> bool {
 }
 
 #[cfg(creusot)]
+#[logic(open)]
+pub fn sub_at_l(p: Seq<u8>, k: Seq<u8>, i: Int) -> bool {
+    pearlite! { 0 <= i && i + p.len() <= k.len() && k.subsequence(i, i + p.len()) == p }
+}
+
+#[cfg(creusot)]
+#[logic(open)]
+pub fn contains_l(p: Seq<u8>, k: Seq<u8>) -> bool {
+    pearlite! { exists<i> sub_at_l(p, k, i) }
+}
+
+#[cfg(creusot)]
 #[logic(open(crate))]
 pub fn anchored_match_view(pat: Pat, wt: bool, wnorm: Seq<u8>, wkey: Seq<u8>, wmore: bool) -> bool {
     pearlite! {
@@ -174,6 +186,7 @@ pub fn anchored_match_view(pat: Pat, wt: bool, wnorm: Seq<u8>, wkey: Seq<u8>, wm
                     PatKind::Under => false,
                     PatKind::Component => false,
                     PatKind::ComponentPrefix => false,
+                    PatKind::Contains => false,
                 }
         } else {
             match pat.kind {
@@ -185,6 +198,7 @@ pub fn anchored_match_view(pat: Pat, wt: bool, wnorm: Seq<u8>, wkey: Seq<u8>, wm
                     || under_l(path_key(pat.parts@), wkey),
                 PatKind::Component => false,
                 PatKind::ComponentPrefix => false,
+                PatKind::Contains => false,
             }
         }
     }
@@ -200,6 +214,7 @@ pub fn pat_match_view(pat: Pat, wt: bool, wnorm: Seq<u8>, wkey: Seq<u8>, wmore: 
             match pat.kind {
                 PatKind::Component => component_l(path_key(pat.parts@), wkey, true),
                 PatKind::ComponentPrefix => component_l(path_key(pat.parts@), wkey, false),
+                PatKind::Contains => contains_l(path_key(pat.parts@), wkey),
                 PatKind::Exact => anchored_match_view(pat, wt, wnorm, wkey, wmore),
                 PatKind::Prefix => anchored_match_view(pat, wt, wnorm, wkey, wmore),
                 PatKind::Under => anchored_match_view(pat, wt, wnorm, wkey, wmore),
@@ -466,6 +481,33 @@ fn component(k: &[u8], p: &[u8], whole: bool) -> bool {
 }
 
 #[cfg_attr(creusot, check(terminates))]
+#[cfg_attr(creusot, ensures(result == contains_l(p@, k@)))]
+fn contains(k: &[u8], p: &[u8]) -> bool {
+    if p.len() > k.len() {
+        #[cfg(creusot)]
+        proof_assert!(forall<j> !sub_at_l(p@, k@, j));
+        return false;
+    }
+    let last = k.len() - p.len();
+    let mut i: usize = 0;
+    #[cfg_attr(creusot, variant(last@ - i@))]
+    #[cfg_attr(creusot, invariant(i@ <= last@))]
+    #[cfg_attr(creusot, invariant(forall<j> 0 <= j && j < i@ ==> !sub_at_l(p@, k@, j)))]
+    while i < last {
+        if eq_at(k, i, p) {
+            return true;
+        }
+        i += 1;
+    }
+    let hit = eq_at(k, last, p);
+    #[cfg(creusot)]
+    proof_assert!(hit || forall<j> 0 <= j && j <= last@ ==> !sub_at_l(p@, k@, j));
+    #[cfg(creusot)]
+    proof_assert!(hit || forall<j> !sub_at_l(p@, k@, j));
+    hit
+}
+
+#[cfg_attr(creusot, check(terminates))]
 #[cfg_attr(creusot, ensures(result == pat_match_view(*pat, w.tilde, w.norm@, w.key@, w.more)))]
 fn pat_match(pat: &Pat, w: &PathView) -> bool {
     let p = path_view(&pat.parts);
@@ -473,25 +515,22 @@ fn pat_match(pat: &Pat, w: &PathView) -> bool {
         return true;
     }
     match pat.kind {
-        PatKind::Component => return component(&w.key, &p.key, true),
-        PatKind::ComponentPrefix => return component(&w.key, &p.key, false),
-        PatKind::Exact | PatKind::Prefix | PatKind::Under => {}
-    }
-    if p.tilde != w.tilde {
-        return !p.tilde
-            && <[u8]>::is_empty(&p.lead)
-            && match pat.kind {
-                PatKind::Prefix => true,
-                PatKind::Exact | PatKind::Under | PatKind::Component | PatKind::ComponentPrefix => {
-                    false
-                }
-            };
-    }
-    match pat.kind {
-        PatKind::Exact => !w.more && (bytes_eq(&w.norm, &p.lead) || bytes_eq(&w.key, &p.key)),
-        PatKind::Prefix => starts_with(&w.norm, &p.lead) || starts_with(&w.key, &p.key),
-        PatKind::Under => under(&w.norm, &p.lead) || under(&w.key, &p.key),
-        PatKind::Component | PatKind::ComponentPrefix => false,
+        PatKind::Component => component(&w.key, &p.key, true),
+        PatKind::ComponentPrefix => component(&w.key, &p.key, false),
+        PatKind::Contains => contains(&w.key, &p.key),
+        PatKind::Exact => {
+            p.tilde == w.tilde
+                && !w.more
+                && (bytes_eq(&w.norm, &p.lead) || bytes_eq(&w.key, &p.key))
+        }
+        PatKind::Prefix => {
+            if p.tilde != w.tilde {
+                !p.tilde && <[u8]>::is_empty(&p.lead)
+            } else {
+                starts_with(&w.norm, &p.lead) || starts_with(&w.key, &p.key)
+            }
+        }
+        PatKind::Under => p.tilde == w.tilde && (under(&w.norm, &p.lead) || under(&w.key, &p.key)),
     }
 }
 
@@ -641,7 +680,7 @@ pub(crate) fn inline_path_check(w: &Word, off: usize, cwd: bool) -> Option<Unkno
 
 #[cfg(test)]
 mod tests {
-    use super::{component, inline_hit, inline_path_check, word_path_check};
+    use super::{component, contains, inline_hit, inline_path_check, word_path_check};
     use crate::ast::{Opaque, Part, Word};
     use crate::rule::{Pat, PatKind};
     use crate::verdict::UnknownKind;
@@ -668,6 +707,20 @@ mod tests {
         assert!(component(b"a/b/c", b"b", true));
         assert!(component(b"a/bc", b"b", false));
         assert!(!component(b"a/bc", b"b", true));
+    }
+
+    #[test]
+    fn contains_edges() {
+        assert!(contains(b"", b""));
+        assert!(contains(b"x", b""));
+        assert!(!contains(b"", b"x"));
+        assert!(contains(b"x", b"x"));
+        assert!(contains(b"a::b", b"::"));
+        assert!(!contains(b"a:b:", b"::"));
+        assert!(!contains(b"ab", b"abc"));
+        assert!(contains(b"xabc", b"abc"));
+        assert!(contains(b"abcx", b"abc"));
+        assert!(contains(b"a/b", b"/"));
     }
 
     #[test]

@@ -129,7 +129,20 @@ fn build_target(file: &str, rule: &str, t: &TargetDto, errs: &mut Vec<LoadError>
         PatKindDto::Under => PatKind::Under,
         PatKindDto::Component => PatKind::Component,
         PatKindDto::ComponentPrefix => PatKind::ComponentPrefix,
+        PatKindDto::Contains => PatKind::Contains,
     };
+    // `contains` reads the key, which drops a `~` lead, so `~/x` would match
+    // any word containing `/x`. A `/` lead is a plain byte of the key and
+    // stays allowed. A `literal_tilde` target is refused too, although its key
+    // keeps the `~`, so that one rule covers every `~` lead.
+    if matches!(kind, PatKind::Contains) && t.pat.starts_with('~') {
+        errs.push(LoadError::AnchoredComponentTarget {
+            file: file.to_owned(),
+            rule: rule.to_owned(),
+            pat: t.pat.clone(),
+        });
+        return None;
+    }
     // A component pattern is matched against the segments of the word's
     // key, which has no `~` and whose segments never start with `/`, so a
     // `~` or `/` lead could only ever match at the key's start, which is
@@ -147,9 +160,11 @@ fn build_target(file: &str, rule: &str, t: &TargetDto, errs: &mut Vec<LoadError>
     // Words keep `..` unresolved (`a/../.ssh` is not `.ssh`), so a component
     // that is `..` would match a traversal, not a name. `exact`, `prefix`
     // and `under` compare whole normalized forms on both sides and stay
-    // coherent with `..`, so only the component kinds refuse it.
-    if matches!(kind, PatKind::Component | PatKind::ComponentPrefix)
-        && t.pat.split('/').any(|seg| seg == "..")
+    // coherent with `..`, so only the component kinds and `contains` refuse it.
+    if matches!(
+        kind,
+        PatKind::Component | PatKind::ComponentPrefix | PatKind::Contains
+    ) && t.pat.split('/').any(|seg| seg == "..")
     {
         errs.push(LoadError::DotDotTarget {
             file: file.to_owned(),
@@ -195,8 +210,8 @@ fn build_target(file: &str, rule: &str, t: &TargetDto, errs: &mut Vec<LoadError>
     // Words are compared in normal form, where `./x` is `x`, so `.` as a
     // `prefix` or `under` target reads as "anything relative" but covers only
     // `.` (under) or dot names such as `.git` (prefix). As a component it
-    // would cover only the word `.` (component) or every dot name
-    // (component_prefix).
+    // would cover only the word `.` (component), every dot name
+    // (component_prefix) or every word with a `.` in it (contains).
     if t.pat == "." && !matches!(kind, PatKind::Exact) {
         errs.push(LoadError::DotTarget {
             file: file.to_owned(),

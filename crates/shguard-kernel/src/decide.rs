@@ -1194,6 +1194,22 @@ mod tests {
     }
 
     #[test]
+    fn contains_targets_match_anywhere_in_the_word() {
+        let colon = pat(":", PatKind::Contains);
+        for w in ["a:b", "main:main", ":x", "x:", "u/a:b/c"] {
+            assert!(rm_hits(&colon, w), "{w}");
+        }
+        for w in ["main", "origin", ".", "a/b"] {
+            assert!(!rm_hits(&colon, w), "{w}");
+        }
+        let double = pat("::", PatKind::Contains);
+        assert!(rm_hits(&double, "a::b"));
+        assert!(!rm_hits(&double, "a:b:"));
+        assert!(!rm_hits(&pat("abc", PatKind::Contains), "ab"));
+        assert!(rm_hits(&pat("MAIN:", PatKind::Contains), "main:x"));
+    }
+
+    #[test]
     fn relative_leads_are_normalized() {
         let git = pat(".git", PatKind::Under);
         for w in [

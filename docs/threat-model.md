@@ -189,8 +189,8 @@ recorded, not hidden.
   or remove `.config/lefthook.*` without naming it (#1354, #1370); `.config` is not an
   `under` target, so `cp -R p .config/nvim` stays Allow.
 - **git push remotes.** Pushes to `https:`, `http:`, `ssh:`, `git:`,
-  `git+ssh:`, `ssh+git:`, `file:`, `ftp:` and `ftps:` URLs (the same schemes
-  fetch asks, #1317) and to absolute or `~` paths, quoted or not (git expands
+  `git+ssh:`, `ssh+git:`, `file:`, `ftp:` and `ftps:` URLs (fetch asks these
+  too, #1317) and to absolute or `~` paths, quoted or not (git expands
   a leading `~` itself, #1318), are Ask, and force pushes are Block. Still
   Allow: the scp form (`git push git@host:o/r main`) and other `<scheme>://`
   helper URLs (the #1098 known limit),
@@ -198,12 +198,17 @@ recorded, not hidden.
   (`'refs/heads/*:refs/heads/*'`, #1095), `--follow-tags` (#1097), and
   relative local remotes (`git push sub/repo main`, #1100).
 - **git fetch remotes.** Fetches from `ext::` remotes, from the URL schemes
-  push asks, and with a `+` refspec are Ask. Still
-  Allow, as for push: the scp form (`git fetch git@host:o/r`), other
-  `<helper>::` remotes, relative local remotes (`git fetch sub/repo`, as
-  #1100 records for push) and `<scheme>://` URLs whose scheme has a remote
-  helper other than the asked ones. A fetch writes only remote-tracking refs
-  and `FETCH_HEAD`, or the local refs an explicit `src:dst` refspec names.
+  push asks, with a `+` refspec, and with any operand that contains a `:` are
+  Ask. The `:` rule (`contains` target kind) covers a refspec destination
+  (`main:main`, `origin :x`), because git skips the fast-forward check when
+  the object is not a commit, and so also the scp form
+  (`git fetch git@host:o/r`), `<helper>::` remotes and every `<scheme>://`
+  URL. Still Allow, as for push: relative local remotes (`git fetch
+  sub/repo`, #1100). A fetch without such an operand writes remote-tracking
+  refs and `FETCH_HEAD`, and tags (`--tags`, tag auto-following,
+  `git fetch origin tag v1`, which creates a tag but does not replace one
+  without `+` or `--force`). In a mirror remote (`+refs/*:refs/*`) the remote's
+  own refspec makes it update local branches and tags too.
 - **git hooks.** The `git commit`, `git switch`, `git fetch` and `git stash`
   rows run repository hooks (`pre-commit`, `commit-msg`, `post-checkout`,
   `reference-transaction`, ...), which P3 covers.
