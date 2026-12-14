@@ -1204,10 +1204,9 @@ long = "no-progress"
 
 # A bare `git stash` saves the local changes and resets the work tree to
 # HEAD; `git stash pop` brings them back, except in the two work-tree
-# states docs/threat-model.md lists, which the row cannot see (#1404).
-# The row takes no
-# operand, so `git stash push`, `drop`, `clear`, `branch` and `create` are
-# Unknown. Left out: -p/--patch, -a/--all (stashes ignored files too),
+# states docs/threat-model.md lists (#1404). The row takes no operand, so
+# `git stash push`, `drop`, `clear`, `branch` and `create` are Unknown.
+# Left out: -p/--patch, -a/--all (stashes ignored files too),
 # --pathspec-from-file.
 [[row]]
 key = ["git", "stash"]
