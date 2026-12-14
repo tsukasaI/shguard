@@ -215,6 +215,17 @@ recorded, not hidden.
 - **Ignored files.** `git switch`, `git stash pop` and `git stash apply`
   overwrite an ignored file that the target branch or the stash tracks; a row
   cannot require `--no-overwrite-ignore`.
+- **git stash losing work.** A bare `git stash` (also with `-k` or `-m`)
+  resets the work tree and stores the change in no object in two states: a
+  tracked path that was swapped between a file and a directory and not
+  staged, and a local edit to a file marked assume-unchanged. With `-u` the
+  swapped content is stored, but `git stash pop` does not restore it, and
+  the assume-unchanged edit is still lost. A row
+  cannot see the work-tree state, so these stay Allow (#1404).
+- **git stash list counts.** The `git stash list` row reads `-n` and
+  `--max-count` as git 2.44 and later do, which reject a count that is not
+  an integer. Older git parses the count loosely (`-n 1q` reads as 1) and is
+  not covered.
 - **git format placeholders.** `%G?`-style placeholders in a quoted
   `--format` (`git log '--format=%G?'`) verify signatures through
   `gpg.program`, as `--show-signature` would (#1099).
