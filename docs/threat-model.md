@@ -191,12 +191,22 @@ recorded, not hidden.
 - **git push remotes.** Pushes to `https:`, `http:`, `ssh:`, `git:`,
   `git+ssh:`, `ssh+git:`, `file:`, `ftp:` and `ftps:` URLs (fetch asks these
   too, #1317) and to absolute or `~` paths, quoted or not (git expands
-  a leading `~` itself, #1318), are Ask, and force pushes are Block. Still
+  a leading `~` itself, #1318), are Ask, as is any operand that contains `::`
+  (`<helper>::` remotes, which run `git-remote-<helper>`, `ext::` included;
+  #1407). Force pushes are Block. Still
   Allow: the scp form (`git push git@host:o/r main`) and other `<scheme>://`
-  helper URLs (the #1098 known limit),
-  `<helper>::` remotes other than `ext::` (#1096), glob refspecs
+  helper URLs of an unknown scheme (`foo://x` runs `git-remote-foo`; the #1098
+  known limit; git itself refuses `rsync://`). A `:` rule would ask
+  the scp form, but also every refspec (`git push origin main:main`), because
+  a rule target has no operand position; a `:/` target for the URLs does not
+  load, since the loader drops a trailing `/`. Also Allow: glob refspecs
   (`'refs/heads/*:refs/heads/*'`, #1095), `--follow-tags` (#1097), and
   relative local remotes (`git push sub/repo main`, #1100).
+- **git remote prune.** An operand that contains a `:` is Ask (#1407): URLs,
+  the scp form (`host:path`, `git@h:x`), `<helper>::` remotes and
+  `<scheme>://` URLs. The command takes no refspec, so every such `:` belongs
+  to a remote that is not a configured name. Still Allow: relative local
+  remotes (`git remote prune x/y`, #1100).
 - **git fetch remotes.** Fetches from `ext::` remotes, from the URL schemes
   push asks, with a `+` refspec, and with any operand that contains a `:` are
   Ask. The `:` rule (`contains` target kind) covers a refspec destination
