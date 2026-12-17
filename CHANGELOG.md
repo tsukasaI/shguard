@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.16.0 - 2026-12-17
 
 ### Changed
 
@@ -96,6 +96,9 @@
   `cp x .config/lefthook.toml` were Allow and are now Block (Ask below
   another directory), as the next git hook lefthook runs (a commit, say)
   runs what they write (#1354).
+- `cp -R` to or from `.config` and `rm -r` of `.config` are Ask, since they
+  can write or remove `.config/lefthook.*` without naming it. They were
+  Allow. `cp -R p .config/nvim` stays Allow (#1370).
 - `sem`, `sg`, `hyperfine`, `entr` and `osascript` are never-relaxed heads,
   so the `[sandbox]` mode no longer turns `sem 'doas ls'`,
   `sg grp -c 'doas ls'`, `hyperfine 'doas ls'`, `entr -s 'doas ls'` or an
