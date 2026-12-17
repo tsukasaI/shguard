@@ -10,6 +10,12 @@
   scp-form remote and every `<scheme>://` URL, because git skips the
   fast-forward check for a non-commit object. `git fetch origin main` stays
   Allow.
+- `git push` now asks for any operand that contains `::` (a `<helper>::` remote
+  runs `git-remote-<helper>`), and `git remote prune` for any operand that
+  contains a `:` (scp form, URL, helper). `git push origin main:main` stays
+  Allow, and so do the scp-form and unknown-scheme `<scheme>://` push remotes
+  (a target has no operand position, and a `:/` target does not load) (#1407).
+  The rule `git-push-ext-remote` is now `git-push-helper-remote`.
 - The `git log` and `git show` rows read the value of `-S`, `-G`,
   `--diff-filter`, `--diff-algorithm`, `--src-prefix`, `--dst-prefix`,
   `--word-diff-regex` and `--inter-hunk-context` inline only (`optional`); the

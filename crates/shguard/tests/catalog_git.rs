@@ -4227,7 +4227,8 @@ fn p2_audit_git_rows_issue_1253() {
         }
     }
     // #1317: a remote named `ftp`, other schemes and rsync (git refuses it)
-    // stay Allow; a fetch operand with a `:` asks (#1406).
+    // stay Allow (#1098, see the `git-push-url-remote` comment in
+    // catalog/git.toml); a fetch operand with a `:` asks (#1406).
     let issue_1317_ask: &[&str] = &[
         "git push ftp://h/r",
         "git push 'Ftp://x'",
@@ -4336,6 +4337,75 @@ fn p2_audit_git_rows_issue_1253() {
         "git fetch origin tag v1",
     ];
     for cmd in git_4_allow {
+        let got = common::decide(&l, cmd);
+        if got != Decision::Allow {
+            wrong.push(format!("`{cmd}`: {got:?}, want Allow"));
+        }
+    }
+    // #1407: `<helper>::` push remotes and every `git remote prune` operand
+    // with a `:` ask. The scp form and `<scheme>://` push remotes of an
+    // unknown scheme stay Allow (#1098, see the `git-push-url-remote` comment
+    // in catalog/git.toml).
+    let issue_1407_ask: &[&str] = &[
+        "git push ext::sh",
+        "git push ftp://x",
+        "git push origin :x",
+        "git remote prune https://h/r",
+        "git remote prune http://h/r",
+        "git remote prune git://h/r",
+        "git remote prune git+ssh://h/r",
+        "git remote prune ssh+git://h/r",
+        "git remote prune ftp://h/r",
+        "git remote prune ftps://h/r",
+        "git push 'foo:'':bar' main",
+        "git push foo\\:\\:bar main",
+        "git remote prune 'host'':path'",
+        "git remote prune host\\:path",
+        "git push 'foo::bar'",
+        "git push 'foo::bar' main",
+        "git push foo::bar",
+        "git push 'FOO::bar' main",
+        "git push '[::1]:x'",
+        "git push 'user@[::1]:x'",
+        "git push -u 'foo::bar' main",
+        "git push --dry-run 'foo::bar' main",
+        "git push -- 'foo::bar' main",
+        "git push origin 'foo::bar'",
+        "git push origin main 'foo::bar'",
+        "git push --repo=foo::bar",
+        "git push --repo foo::bar",
+        "git push 'a::'",
+        "git push ::x",
+        "git push \"foo::bar\" main",
+        "git remote prune host:path",
+        "git remote prune git@h:x",
+        "git remote prune git@evil:x",
+        "git remote prune 'foo::bar'",
+        "git remote prune 'rsync://h/r'",
+        "git remote prune -n host:path",
+        "git remote prune -- host:path",
+        "git remote prune origin host:path",
+        "git remote prune -n 'rsync://h/r'",
+        "git remote prune c:/x",
+        "git remote prune ':'",
+    ];
+    for cmd in issue_1407_ask {
+        let got = common::decide(&l, cmd);
+        if got != Decision::Ask {
+            wrong.push(format!("`{cmd}`: {got:?}, want Ask"));
+        }
+    }
+    let issue_1407_allow: &[&str] = &[
+        "git push origin main:main",
+        "git push -u origin HEAD:feat/x",
+        "git push origin HEAD:refs/heads/x",
+        "git push origin 'refs/heads/*:refs/heads/*'",
+        "git push origin v1:refs/tags/v1",
+        "git remote prune origin",
+        "git remote prune -n origin",
+        "git remote prune x/y",
+    ];
+    for cmd in issue_1407_allow {
         let got = common::decide(&l, cmd);
         if got != Decision::Allow {
             wrong.push(format!("`{cmd}`: {got:?}, want Allow"));
@@ -4522,7 +4592,7 @@ fn p2_audit_git_rows_issue_1253() {
     // block, except the #1098, #1100, #1319 and #1321 groups, which stay Allow
     // as recorded known limits.
     let divergences: &[&str] = &[
-        // #1098: accepted known limit (scp-like and <helper>:: remotes; fetch asks since #1406), no fix planned
+        // #1098: accepted known limit (scp-like push remotes; fetch asks since #1406, `<helper>::` push and prune since #1407), no fix planned
         "git push host:path main",
         "git push user@host:path main",
         "git push git@github.com:o/r.git main",
@@ -4530,16 +4600,10 @@ fn p2_audit_git_rows_issue_1253() {
         "git push 'a:b' main",
         "git push 'foo:'",
         "git push 'c:/x'",
-        "git push '[::1]:x'",
-        "git push 'user@[::1]:x'",
         "git push --dry-run host:path main",
         "git push -u host:path main",
         "git push host:path",
-        "git push 'foo::bar' main",
         "git push 'ext:sh'",
-        "git remote prune host:path",
-        "git remote prune git@evil:x",
-        "git remote prune 'foo::bar'",
         // #1100: accepted known limit, no fix planned
         "git push ./x main",
         "git push x/y main",
