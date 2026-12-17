@@ -4227,9 +4227,8 @@ fn p2_audit_git_rows_issue_1253() {
         }
     }
     // #1317: a remote named `ftp`, other schemes and rsync (git refuses it)
-    // stay Allow (a scheme with a `git-remote-<scheme>` helper is #1407's
-    // known limit: `:/` cannot be a target); a fetch operand with a `:` asks
-    // (#1406).
+    // stay Allow (#1098, see the `git-push-url-remote` comment in
+    // catalog/git.toml); a fetch operand with a `:` asks (#1406).
     let issue_1317_ask: &[&str] = &[
         "git push ftp://h/r",
         "git push 'Ftp://x'",
@@ -4345,9 +4344,23 @@ fn p2_audit_git_rows_issue_1253() {
     }
     // #1407: `<helper>::` push remotes and every `git remote prune` operand
     // with a `:` ask. The scp form and `<scheme>://` push remotes of an
-    // unknown scheme stay Allow (#1098): a target has no operand position, and
-    // `:/` does not load.
+    // unknown scheme stay Allow (#1098, see the `git-push-url-remote` comment
+    // in catalog/git.toml).
     let issue_1407_ask: &[&str] = &[
+        "git push ext::sh",
+        "git push ftp://x",
+        "git push origin :x",
+        "git remote prune https://h/r",
+        "git remote prune http://h/r",
+        "git remote prune git://h/r",
+        "git remote prune git+ssh://h/r",
+        "git remote prune ssh+git://h/r",
+        "git remote prune ftp://h/r",
+        "git remote prune ftps://h/r",
+        "git push 'foo:'':bar' main",
+        "git push foo\\:\\:bar main",
+        "git remote prune 'host'':path'",
+        "git remote prune host\\:path",
         "git push 'foo::bar'",
         "git push 'foo::bar' main",
         "git push foo::bar",

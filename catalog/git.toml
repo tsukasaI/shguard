@@ -1349,7 +1349,8 @@ reason = "a `:ref` refspec deletes the remote ref"
 # `<scheme>://` remotes run through a `git-remote-<scheme>` helper, and the
 # scp form `user@host:path`. A `:` rule would ask the latter but also every
 # refspec (`main:main`), because a target has no operand position. A `:/` target
-# for the former does not load: the loader drops its trailing `/` (not normal).
+# for the former does not load: the loader refuses a target that ends in `/`
+# (not in normal form).
 [[rule]]
 id = "git-push-url-remote"
 key = ["git", "push"]

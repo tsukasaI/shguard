@@ -199,12 +199,12 @@ recorded, not hidden.
   known limit; git itself refuses `rsync://`). A `:` rule would ask
   the scp form, but also every refspec (`git push origin main:main`), because
   a rule target has no operand position; a `:/` target for the URLs does not
-  load, since the loader drops a trailing `/`. Also Allow: glob refspecs
+  load, since the loader refuses a target that ends in `/`. Also Allow: glob refspecs
   (`'refs/heads/*:refs/heads/*'`, #1095), `--follow-tags` (#1097), and
   relative local remotes (`git push sub/repo main`, #1100).
-- **git remote prune.** An operand that contains a `:` is Ask (#1407): URLs,
-  the scp form (`host:path`, `git@h:x`), `<helper>::` remotes and
-  `<scheme>://` URLs. The command takes no refspec, so every such `:` belongs
+- **git remote prune.** An operand that contains a `:` is Ask (#1407): URLs
+  (`<scheme>://` included), the scp form (`host:path`, `git@h:x`) and
+  `<helper>::` remotes. The command takes no refspec, so every such `:` belongs
   to a remote that is not a configured name. Still Allow: relative local
   remotes (`git remote prune x/y`, #1100).
 - **git fetch remotes.** Fetches from `ext::` remotes, from the URL schemes
