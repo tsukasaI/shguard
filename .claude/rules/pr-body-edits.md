@@ -13,7 +13,11 @@ reads the body, which is why `edited` stays (#1305).
   in the background, since `proofs` outlasts a foreground timeout.
 - A push followed at once by an edit can leave the PR `BLOCKED` although
   `gh pr checks` shows every check passed: the cancelled run's `rust` and
-  `proofs` still count against the required checks (#1411). Find that run's
-  id in the `CANCELLED` entries of
-  `gh pr view <n> --json mergeStateStatus,statusCheckRollup`, then
-  `gh run rerun <id>` and wait for it before merging.
+  `proofs` still count against the required checks (#1411). The cancelled run
+  can be the newest one, which the lookup above returns. Find its id in the
+  `CANCELLED` entries of
+  `gh pr view <n> --json mergeStateStatus,statusCheckRollup` (the number
+  after `/runs/` in `detailsUrl`), then `gh run rerun <id>` and wait for it
+  before merging. A re-run reads the PR body as of that run's event: if its
+  P2 audit step fails on the old body, make one more `gh pr edit` instead of
+  re-running again.
