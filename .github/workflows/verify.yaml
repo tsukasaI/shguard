@@ -78,7 +78,10 @@ jobs:
         with:
           command: check
 
+  # Do not make this a required check: a skipped job counts as passing, so it
+  # would look like a gate on PRs without being one. release.yaml is the gate.
   proofs:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:

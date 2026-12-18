@@ -1,13 +1,6 @@
 name: kani
 
 on:
-  pull_request:
-    paths:
-      - 'crates/shguard-syntax/**'
-      - 'crates/shguard-kernel/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - '.github/workflows/kani.yaml'
   push:
     branches: [main]
     paths:
@@ -25,7 +18,7 @@ permissions:
 
 concurrency:
   group: kani-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 env:
   KANI_VERSION: 0.68.0
