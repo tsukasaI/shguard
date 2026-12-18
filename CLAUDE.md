@@ -275,5 +275,6 @@ before pushing: `cargo fmt --all -- --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`,
 `cargo test --workspace`, `cargo deny check`, plus the proof run for kernel
 changes. Every PR runs `verify.yaml`; confirm `rust` is green before merging
-(`proofs` shows as skipped there). After merging a change to the kernel,
-`shguard-syntax` or the flake, confirm that `proofs` passed on main.
+(`proofs` shows as skipped there). After merging anything but a
+docs-only change, confirm that `proofs` passed on main, and `kani` too if it
+ran.
