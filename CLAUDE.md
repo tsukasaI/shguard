@@ -152,7 +152,8 @@ singletons, newtypes and enums instead of flag structs.
   every other lint stays on.
 - `verif/` and `.why3find/` are generated and gitignored (#1005): their spans
   depend on the checkout path and leak the home directory. Every gate proves
-  from source with `--span-mode relative`; the proof must pass before merge.
+  from source with `--span-mode relative`; the proof must pass before a
+  release.
 - Lockfile policy (#1009): the committed `Cargo.lock` is the registry form
   written by stable cargo. `cargo creusot` can rewrite it to a nix-patched
   `creusot-std` (no `source`/`checksum`); that form is a local artifact and
@@ -221,14 +222,17 @@ singletons, newtypes and enums instead of flag structs.
 - lefthook + gitleaks are the mandated pre-commit stack (`lefthook.yaml`;
   `gitleaks git --staged --redact`). `pre-push` runs fmt, clippy, test,
   `cargo deny check`, and the proof run only where `cargo-creusot` is on
-  `PATH` (inside `nix develop`); elsewhere the proof jobs skip (#1012). The
-  gate is CI: `proofs` is a required check, and the `rust` job's `--locked`
-  steps reject a nix-form lockfile (#1020).
+  `PATH` (inside `nix develop`); elsewhere the proof jobs skip (#1012). On a
+  PR, CI requires only `rust`, whose `--locked` steps reject a nix-form
+  lockfile (#1020). `proofs` (the proofs and the ignored differential tests)
+  runs on pushes to main, and `release.yaml` publishes a tag only if it passed
+  on that commit. A red `proofs` on main is fixed before the next tag.
 - Kani harnesses (`crates/shguard-syntax/src/lex/kani.rs`) are not in the flake or
   pre-push. Locally: `cargo install --locked kani-verifier --version 0.68.0 &&
   cargo kani setup`, then `cargo kani -p shguard-syntax`. CI runs them in
-  `kani.yaml`. They cover inner lexer units only; whole-input `lex`/`parse`
-  stay with proptest and the differential tests (#1067).
+  `kani.yaml` on pushes to main and daily, not on PRs. They cover inner lexer
+  units only; whole-input `lex`/`parse` stay with proptest and the differential
+  tests (#1067).
 - `git commit --no-verify` and `SKIP=` bypasses are banned except as a
   documented emergency recorded in the commit message.
 - `rustfmt.toml` is intentionally absent: stable rustfmt (1.10 with rustc
@@ -270,4 +274,7 @@ are `<type>/<short-slug>`; commits follow Contextual Commits (English). Verify
 before pushing: `cargo fmt --all -- --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`,
 `cargo test --workspace`, `cargo deny check`, plus the proof run for kernel
-changes. Every PR runs `verify.yaml`; confirm it is green before merging.
+changes. Every PR runs `verify.yaml`; confirm `rust` is green before merging
+(`proofs` shows as skipped there). After merging anything but a
+docs-only change, confirm that `proofs` passed on main, and `kani` too if it
+ran.
