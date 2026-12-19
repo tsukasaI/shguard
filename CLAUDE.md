@@ -41,8 +41,7 @@ one more assumption, about where the call starts:
   `.git/worktrees/` forges one.
 
 Allow is NOT "safe". Never write docs, messages or tests that say it is.
-Unknown input is Ask; the old engine's Allow-by-default is gone (legacy code is
-at tag `legacy-v0.9.5`).
+Unknown input is Ask. Legacy code is at tag `legacy-v0.9.5`.
 
 ## Before writing or reviewing any code
 
@@ -233,16 +232,15 @@ singletons, newtypes and enums instead of flag structs.
   `kani.yaml` on pushes to main and daily, not on PRs. They cover inner lexer
   units only; whole-input `lex`/`parse` stay with proptest and the differential
   tests (#1067).
-- `git commit --no-verify` and `SKIP=` bypasses are banned except as a
-  documented emergency recorded in the commit message.
-- `rustfmt.toml` is intentionally absent: stable rustfmt (1.10 with rustc
-  1.99 at the time of writing) rejects `hex_literal_case` as nightly-only, so
-  the template cannot be used on stable. rustfmt runs at defaults. Do not add
-  the file.
+- Agents never bypass the git hooks (`git commit --no-verify`, `LEFTHOOK=0`,
+  `LEFTHOOK_EXCLUDE`). Only the owner may, in an emergency recorded in the
+  commit message.
+- `rustfmt.toml` is intentionally absent: stable rustfmt rejects
+  `hex_literal_case` as nightly-only, so the template cannot be used on
+  stable. rustfmt runs at defaults. Do not add the file.
 - Clippy levels live in `[workspace.lints]`; parameters in `clippy.toml`.
-- `lefthook.yaml`, `clippy.toml`, `rustfmt.toml`, `.gitleaks.toml` and
-  `.claude/skills/**` are protected from agents: draft under the scratchpad and
-  the owner applies them.
+- `lefthook.yaml`, `.gitleaks.toml` and `.claude/skills/**` are protected from
+  agents: draft under the scratchpad and the owner applies them.
 - Actions in `.github/workflows` are pinned by full commit SHA with a
   `# vX.Y.Z` comment; Dependabot renews them.
 
@@ -269,7 +267,8 @@ background, and never pipe it into `head`/`tail` (it hangs).
 ## Workflow
 
 Work in a worktree (`git worktree add --no-track -b <type>/<slug> <path>
-origin/main`), never in the shared checkout. One milestone per PR; branches
+origin/main`; that fails in Claude Code's sandbox, where `EnterWorktree`
+creates one), never in the shared checkout. One milestone per PR; branches
 are `<type>/<short-slug>`; commits follow Contextual Commits (English). Verify
 before pushing: `cargo fmt --all -- --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`,
