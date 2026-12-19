@@ -235,9 +235,11 @@ singletons, newtypes and enums instead of flag structs.
 - Agents never bypass the git hooks (`git commit --no-verify`, `LEFTHOOK=0`,
   `LEFTHOOK_EXCLUDE`). Only the owner may, in an emergency recorded in the
   commit message.
-- `rustfmt.toml` is intentionally absent: stable rustfmt rejects
-  `hex_literal_case` as nightly-only, so the template cannot be used on
-  stable. rustfmt runs at defaults. Do not add the file.
+- `rustfmt.toml` is intentionally absent: the template's `hex_literal_case` is
+  stable only from Rust 1.99, and the toolchain pinned in
+  `rust-toolchain.toml` is older, so its rustfmt would warn and ignore the
+  option. rustfmt runs at defaults. Do not add the file while the pin is below
+  1.99.
 - Clippy levels live in `[workspace.lints]`; parameters in `clippy.toml`.
 - `lefthook.yaml`, `.gitleaks.toml` and `.claude/skills/**` are protected from
   agents: draft under the scratchpad and the owner applies them.
@@ -268,9 +270,10 @@ background, and never pipe it into `head`/`tail` (it hangs).
 
 Work in a worktree (`git worktree add --no-track -b <type>/<slug> <path>
 origin/main`; that fails in Claude Code's sandbox, where `EnterWorktree`
-creates one), never in the shared checkout. One milestone per PR; branches
-are `<type>/<short-slug>`; commits follow Contextual Commits (English). Verify
-before pushing: `cargo fmt --all -- --check`,
+creates one on a local branch `worktree-<name>`, pushed with
+`git push -u origin HEAD:<type>/<slug>`), never in the shared checkout. One
+milestone per PR; remote branches are `<type>/<short-slug>`; commits follow
+Contextual Commits (English). Verify before pushing: `cargo fmt --all -- --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`,
 `cargo test --workspace`, `cargo deny check`, plus the proof run for kernel
 changes. Every PR runs `verify.yaml`; confirm `rust` is green before merging
