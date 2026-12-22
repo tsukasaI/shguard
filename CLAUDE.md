@@ -51,7 +51,9 @@ Source: https://github.com/tsukasaI/coding-guidelines (installed under
 is read. Before reviewing a diff without reading the files, or editing
 `[workspace.lints]` in `Cargo.toml` or `.github/workflows/`, read
 `principles.md`, `comments.md`, `languages/rust.md` and `patterns/tooling.md`
-under ~/.claude/coding-guidelines/ by path.
+under ~/.claude/coding-guidelines/ by path. Before editing `[workspace.lints]`,
+`clippy.toml` or `deny.toml`, read `languages/rust-tooling.md` there too; it
+holds the lint settings and their reasons.
 
 Precedence when guides conflict: language guide > comments.md > principles.
 The proof-shape ADR (confirmed Creusot 0.14 spellings) is `spikes/README.md`.
@@ -129,10 +131,9 @@ singletons, newtypes and enums instead of flag structs.
   - A refinement of a loop is easiest against a tail-recursive spec that
     carries the loop state as accumulators (`argv_go(.., i, ended, k,
     slots, seen)`): the invariant is `go(state) == spec(input)`, and each
-    iteration unfolds `go` once. Mutually recursive fns were rejected in
-    the M1 spike (0.14: "Mutually recursive functions: when calling ..",
-    `spikes/README.md` (c)); M5 did not retry them for logic fns, so
-    per-step helpers (`word_l`, `cluster_l`) return a description of
+    iteration unfolds `go` once. Do not write mutually recursive fns:
+    Creusot 0.14 rejects them (`spikes/README.md` (c); not retried for logic
+    fns). Per-step helpers (`word_l`, `cluster_l`) return a description of
     the step and the one recursive fn acts on it.
   - A loop over script addresses is easiest against "before position"
     predicates (`block_upto(.., i, k, c)` = some valid address before
@@ -167,7 +168,7 @@ singletons, newtypes and enums instead of flag structs.
 
 - Tests pin only command to decision, never messages or rule ids.
 - Every catalog row records its upstream source (GNU/BSD docs or source). The
-  catalog loader (M12) rejects a row without one.
+  catalog loader rejects a row without one.
 - A PR that adds or changes a `catalog/*.toml` row needs a P2 audit: an
   adversarial search for a spelling the row Allows that the real tool reads as
   a different or code-running option. A row counts as changed when any field or
@@ -213,13 +214,17 @@ singletons, newtypes and enums instead of flag structs.
   tool's argv parsing (its source, or running it, when the docs are silent).
   Each audited spelling whose decision is not Allow is pinned as a
   command-to-decision test with the decision the audit recorded
-  (`crates/shguard/tests/catalog_*.rs`, or `crates/shguard/tests/loader.rs`
-  for a README recipe), so a later change cannot widen it silently.
+  (`crates/shguard/tests/catalog_*.rs`; `crates/shguard/tests/sandbox_mode.rs`
+  for what the `[sandbox]` mode relaxes; `crates/shguard/tests/loader.rs` for a
+  loader change or a README recipe), so a later change cannot widen it silently.
 
 ## Tooling facts
 
 - lefthook + gitleaks are the mandated pre-commit stack (`lefthook.yaml`;
-  `gitleaks git --staged --redact`). `pre-push` runs fmt, clippy, test,
+  `gitleaks git --staged --redact`). The hook passes the owner's shared config
+  (`~/.config/gitleaks/gitleaks.toml`) and ignores inline `gitleaks:allow`, so
+  this repo's `.gitleaks.toml` does not affect it. `pre-push` runs fmt,
+  clippy, test,
   `cargo deny check`, and the proof run only where `cargo-creusot` is on
   `PATH` (inside `nix develop`); elsewhere the proof jobs skip (#1012). On a
   PR, CI requires only `rust`, whose `--locked` steps reject a nix-form
@@ -262,8 +267,11 @@ is where `cargo creusot` looks for and writes them; proofs of the kernel are
 run from `crates/shguard-kernel`.
 `cargo creusot 'mod::*'` proves one module.
 
-For agents in the sandbox: set `HOME` and `CARGO_HOME` to scratchpad
-directories and put the Creusot `bin` first on `PATH`, run it in the
+Agents: the default catalog does not cover `cargo creusot`, so shguard with
+`ask_outcome = "deny"` refuses it, and its parser refuses a leading
+`VAR=value`. There, hand the run to the user as `.claude/rules/proofs.md` says.
+Where an agent can run it in the sandbox: set `HOME` and `CARGO_HOME` to
+scratchpad directories, put the Creusot `bin` first on `PATH`, run it in the
 background, and never pipe it into `head`/`tail` (it hangs).
 
 ## Workflow
@@ -272,7 +280,8 @@ Work in a worktree (`git worktree add --no-track -b <type>/<slug> <path>
 origin/main`; that fails in Claude Code's sandbox, where `EnterWorktree`
 creates one on a local branch `worktree-<name>`, pushed with
 `git push -u origin HEAD:<type>/<slug>`), never in the shared checkout. One
-milestone per PR; remote branches are `<type>/<short-slug>`; commits follow
+self-contained change per PR; remote branches are `<type>/<short-slug>`;
+commits follow
 Contextual Commits (English). Verify before pushing: `cargo fmt --all -- --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`,
 `cargo test --workspace`, `cargo deny check`, plus the proof run for kernel

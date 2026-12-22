@@ -32,8 +32,9 @@ the spellings listed in CLAUDE.md, "Tests and catalog".
 
 Every spelling here whose decision is not Allow is pinned as a
 command-to-decision test with the decision the audit recorded
-(crates/shguard/tests/catalog_*.rs, or crates/shguard/tests/loader.rs for a
-README recipe).
+(crates/shguard/tests/catalog_*.rs; crates/shguard/tests/sandbox_mode.rs for
+what the [sandbox] mode relaxes; crates/shguard/tests/loader.rs for a loader
+change or a README recipe).
 -->
 
 N/A: no change under catalog/, crates/shguard/src or crates/shguard-kernel/src

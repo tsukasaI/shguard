@@ -15,7 +15,7 @@ The proof run (`cargo creusot --span-mode relative`) takes minutes, and
   `verif/shguard_kernel_rlib/<module>/<fn>/proof.json` at the repo root
   (`../../verif/...` from `crates/shguard-kernel`): it
   shows how each `split_vc` goal split further, which leaf failed, and how
-  long the others took. Find that leaf before writing a fix. In #1406 two
-  blind fixes failed the same way; the leaf showed that a new enum variant
-  multiplied an existing case split, and per-variant match arms fixed it
-  without raising `PROVER_TIME`.
+  long the others took. Find that leaf before writing a fix: a fix guessed
+  from the function name can leave the same goal failing. When a new enum
+  variant multiplies an existing case split, write per-variant match arms
+  instead of raising `PROVER_TIME` (#1406).
