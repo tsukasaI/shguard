@@ -1,6 +1,0 @@
-# No custom rules or allowlist: suppressions need an audit trail. Add an
-# [allowlist] only for a real false positive, never for a real leaked
-# credential (rotate it instead).
-
-[extend]
-useDefault = true
