@@ -13,8 +13,8 @@
       systems = [ "aarch64-darwin" "x86_64-linux" "aarch64-linux" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f system nixpkgs.legacyPackages.${system});
     in {
-      # Tests are not run here: the differential tests need bash, brush and
-      # shfmt, and the release job runs `cargo test` before it publishes.
+      # Tests are not run here: `verify` runs them, and a release needs `verify`
+      # to pass on the tagged commit.
       packages = forAllSystems (system: pkgs: {
         default = pkgs.rustPlatform.buildRustPackage {
           pname = "shguard";

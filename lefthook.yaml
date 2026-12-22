@@ -2,8 +2,8 @@ pre-commit:
   parallel: true
   commands:
     gitleaks:
-      # The central dotfiles config, not this repo's .gitleaks.toml, so a change
-      # here cannot weaken the scan; inline gitleaks:allow comments are ignored.
+      # Not a repo-local .gitleaks.toml: a change to it could weaken the scan.
+      # Inline gitleaks:allow comments are ignored for the same reason.
       run: gitleaks git --staged --redact --config "$HOME/.config/gitleaks/gitleaks.toml" --ignore-gitleaks-allow
     rust-format:
       glob: "*.rs"
