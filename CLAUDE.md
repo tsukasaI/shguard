@@ -41,7 +41,8 @@ one more assumption, about where the call starts:
   `.git/worktrees/` forges one.
 
 Allow is NOT "safe". Never write docs, messages or tests that say it is.
-Unknown input is Ask. Legacy code is at tag `legacy-v0.9.5`.
+Unknown input is Ask, except a command the relaxed Allow above covers. Legacy
+code is at tag `legacy-v0.9.5`.
 
 ## Before writing or reviewing any code
 
@@ -169,69 +170,75 @@ singletons, newtypes and enums instead of flag structs.
 - Tests pin only command to decision, never messages or rule ids.
 - Every catalog row records its upstream source (GNU/BSD docs or source). The
   catalog loader rejects a row without one.
-- A PR that adds or changes a `catalog/*.toml` row needs a P2 audit: an
-  adversarial search for a spelling the row Allows that the real tool reads as
-  a different or code-running option. A row counts as changed when any field or
-  `[[row.opt]]` entry is added, changed or removed (a new row included;
-  removing a field falls back to a loader default and can widen Allow).
-  A PR that changes how the loader or kernel reads a row's or rule's fields
-  (`order`, `dashdash`, `rest`, option matching, target matching) or which
-  heads it accepts (the head lists in `catalog/heads.rs`), under
-  `crates/shguard/src/catalog` or `crates/shguard-kernel/src`, needs the audit
-  too, because it can widen Allow as much as a row edit; the audit covers each
-  row or rule whose fields the change reads differently (at least one per
-  changed behavior).
-  A PR that changes which commands the `[sandbox]` mode relaxes needs it
-  too, wherever the change is (among others the strict heads in `config.rs`,
-  `NEVER_RELAXED_HEADS` in `catalog/heads.rs`, the opt-out read in `hook.rs`,
-  the relaxed branch in `respond.rs`, the relaxed check in the kernel's
-  `relaxed.rs`); the audit names the heads and commands that mode now
-  relaxes.
-  A `[[rule]]` edit needs it as well: removing or narrowing a target or an
-  `opts` entry widens Allow, and a new rule's audit lists the spellings it
-  should catch. The audit covers the spellings the edited rule matches, or
-  stops matching. Deleting a Block rule or changing its outcome to Ask also
-  drops its key's first word from the `[sandbox]` strict heads
-  (`strict_heads` in `config.rs`); the audit names the heads and wrapped
-  commands (`timeout 5 rm ..`) that mode then relaxes.
-  CI (`verify.yaml`, "P2 audit section is filled") fails any PR that touches
-  `catalog/`, `crates/shguard/src` or `crates/shguard-kernel/src`
-  while the section is empty or starts with `N/A`. Where nothing can widen
-  Allow (editing only a `[[hint]]`, a proof-only kernel change, a change to
-  `report` or the decision log), one sentence
-  saying why, not starting with `N/A`, is the audit. Deleting a row is not
-  such a case when it is the last row of a head (the `[sandbox]` mode then
-  relaxes that head unless it is strict), the last child of a parent row
-  whose grammar takes operands (the parent then covers the old subcommand
-  as an operand), or a `runs_code` row; the audit says which.
-  Record it in a "P2 audit" section of the PR body (copy it from
+- A PR needs a P2 audit, an adversarial search for a spelling a row Allows that
+  the real tool reads as a different or code-running option, when it makes any
+  of these changes:
+  - It adds or changes a `catalog/*.toml` row. A row counts as changed when any
+    field or `[[row.opt]]` entry is added, changed or removed (a new row
+    included; removing a field falls back to a loader default and can widen
+    Allow).
+  - It changes how the loader or kernel reads a row's or rule's fields
+    (`order`, `dashdash`, `rest`, option matching, target matching) or which
+    heads it accepts (the head lists in `catalog/heads.rs`), under
+    `crates/shguard/src/catalog` or `crates/shguard-kernel/src`, because that
+    can widen Allow as much as a row edit. The audit covers each row or rule
+    whose fields the change reads differently (at least one per changed
+    behavior).
+  - It changes which commands the `[sandbox]` mode relaxes, wherever the change
+    is (among others the strict heads in `config.rs`, `NEVER_RELAXED_HEADS` in
+    `catalog/heads.rs`, the opt-out read in `hook.rs`, the relaxed branch in
+    `respond.rs`, the relaxed check in the kernel's `relaxed.rs`). The audit
+    names the heads and commands that mode now relaxes.
+  - It edits a `[[rule]]`: removing or narrowing a target or an `opts` entry
+    widens Allow, and a new rule's audit lists the spellings it should catch.
+    The audit covers the spellings the edited rule matches, or stops matching.
+    Deleting a Block rule or changing its outcome to Ask also drops its key's
+    first word from the `[sandbox]` strict heads (`strict_heads` in
+    `config.rs`); the audit names the heads and wrapped commands
+    (`timeout 5 rm ..`) that mode then relaxes.
+- Record the audit in a "P2 audit" section of the PR body (copy it from
   `.github/pull_request_template.md`; `gh pr create --body-file` does not apply
-  the template): each spelling tried
-  (option clusters, abbreviated long options, `--opt=value` vs separate value,
-  `--opt=`, `--no-` forms, attached short values like `-ofile`, options after
-  operands, `--`, `+word`, case variants, code-running options, ...), the
-  decision a build of shguard returns for it (hook JSON on stdin), and the real
-  tool's argv parsing (its source, or running it, when the docs are silent).
-  Each audited spelling whose decision is not Allow is pinned as a
-  command-to-decision test with the decision the audit recorded
-  (`crates/shguard/tests/catalog_*.rs` for spellings of embedded rows, also when
-  the change is in the loader or kernel; `crates/shguard/tests/sandbox_mode.rs`
-  for decisions under the `[sandbox]` mode; `crates/shguard/tests/loader.rs` for
-  what the loader accepts or rejects, or a README recipe), so a later change
-  cannot widen it silently.
+  the template). For each spelling tried, give:
+  - the spelling (option clusters, abbreviated long options, `--opt=value` vs
+    separate value, `--opt=`, `--no-` forms, attached short values like
+    `-ofile`, options after operands, `--`, `+word`, case variants,
+    code-running options, ...);
+  - the decision a build of shguard returns for it (hook JSON on stdin);
+  - the real tool's argv parsing (its source, or running it, when the docs are
+    silent).
+- Each audited spelling whose decision is not Allow is pinned as a
+  command-to-decision test with the decision the audit recorded, so a later
+  change cannot widen it silently:
+  - `crates/shguard/tests/catalog_*.rs` for spellings of embedded rows, also
+    when the change is in the loader or kernel;
+  - `crates/shguard/tests/sandbox_mode.rs` for decisions under the `[sandbox]`
+    mode;
+  - `crates/shguard/tests/loader.rs` for what the loader accepts or rejects, or
+    a README recipe.
+- CI (`verify.yaml`, "P2 audit section is filled") fails any PR that touches
+  `catalog/`, `crates/shguard/src` or `crates/shguard-kernel/src` while the
+  section is empty or starts with `N/A`.
+  - Where nothing can widen Allow (editing only a `[[hint]]`, a proof-only
+    kernel change, a change to `report` or the decision log), one sentence
+    saying why, not starting with `N/A`, is the audit.
+  - Deleting a row is not such a case when it is the last row of a head (the
+    `[sandbox]` mode then relaxes that head unless it is strict), the last child
+    of a parent row whose grammar takes operands (the parent then covers the old
+    subcommand as an operand), or a `runs_code` row; the audit says which.
 
 ## Tooling facts
 
 - lefthook + gitleaks are the mandated pre-commit stack (`lefthook.yaml`;
   `gitleaks git --staged --redact`). The hook passes the owner's shared config
-  (`~/.config/gitleaks/gitleaks.toml`) and ignores inline `gitleaks:allow`, so
-  this repo's `.gitleaks.toml` does not affect it. `pre-push` runs fmt,
-  clippy, test, `cargo deny check`, and the proof run only where
-  `cargo-creusot` is on `PATH` (inside `nix develop`); elsewhere the proof
+  (`~/.config/gitleaks/gitleaks.toml`) and ignores inline `gitleaks:allow`.
+  The repo has no `.gitleaks.toml` because the hook would not read it.
+  `pre-push` runs fmt, clippy, test, `cargo deny check`, and the proof run only
+  where `cargo-creusot` is on `PATH` (inside `nix develop`); elsewhere the proof
   jobs skip (#1012). On a PR, CI requires only `rust`, whose `--locked` steps
-  reject a nix-form lockfile (#1020). `proofs` (the proofs and the ignored differential tests)
-  runs on pushes to main, and `release.yaml` publishes a tag only if it passed
-  on that commit. A red `proofs` on main is fixed before the next tag.
+  reject a nix-form lockfile (#1020). `proofs` (the proofs and the ignored
+  differential tests) runs on pushes to main, and `release.yaml` publishes a tag
+  only if it passed on that commit. A red `proofs` on main is fixed before the
+  next tag.
 - Kani harnesses (`crates/shguard-syntax/src/lex/kani.rs`) are not in the flake or
   pre-push. Locally: `cargo install --locked kani-verifier --version 0.68.0 &&
   cargo kani setup`, then `cargo kani -p shguard-syntax`. CI runs them in
@@ -282,11 +289,13 @@ origin/main`; that fails in Claude Code's sandbox, where `EnterWorktree`
 creates one on a local branch `worktree-<name>`, pushed with
 `git push -u origin HEAD:<type>/<slug>`), never in the shared checkout. One
 self-contained change per PR; remote branches are `<type>/<short-slug>`;
-commits follow Contextual Commits (English). Verify before pushing:
+commits follow Contextual Commits (English). The `pre-push` hook runs
 `cargo fmt --all -- --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace`, `cargo deny check`, plus the proof run for kernel
-changes. Every PR runs `verify.yaml`; confirm `rust` is green before merging
+`cargo test --workspace` and `cargo deny check`; do not run the full set by hand
+just before a push. Confirm in the push output that all four passed, and run by
+hand any that did not run. Kernel changes also need the proof run before
+pushing. Every PR runs `verify.yaml`; confirm `rust` is green before merging
 (`proofs` shows as skipped there). After merging anything but a
 docs-only change, confirm that `proofs` passed on main, and `kani` too if it
 ran.
