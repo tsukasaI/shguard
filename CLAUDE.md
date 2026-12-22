@@ -214,9 +214,11 @@ singletons, newtypes and enums instead of flag structs.
   tool's argv parsing (its source, or running it, when the docs are silent).
   Each audited spelling whose decision is not Allow is pinned as a
   command-to-decision test with the decision the audit recorded
-  (`crates/shguard/tests/catalog_*.rs`; `crates/shguard/tests/sandbox_mode.rs`
-  for what the `[sandbox]` mode relaxes; `crates/shguard/tests/loader.rs` for a
-  loader change or a README recipe), so a later change cannot widen it silently.
+  (`crates/shguard/tests/catalog_*.rs` for spellings of embedded rows, also when
+  the change is in the loader or kernel; `crates/shguard/tests/sandbox_mode.rs`
+  for decisions under the `[sandbox]` mode; `crates/shguard/tests/loader.rs` for
+  what the loader accepts or rejects, or a README recipe), so a later change
+  cannot widen it silently.
 
 ## Tooling facts
 
@@ -224,11 +226,10 @@ singletons, newtypes and enums instead of flag structs.
   `gitleaks git --staged --redact`). The hook passes the owner's shared config
   (`~/.config/gitleaks/gitleaks.toml`) and ignores inline `gitleaks:allow`, so
   this repo's `.gitleaks.toml` does not affect it. `pre-push` runs fmt,
-  clippy, test,
-  `cargo deny check`, and the proof run only where `cargo-creusot` is on
-  `PATH` (inside `nix develop`); elsewhere the proof jobs skip (#1012). On a
-  PR, CI requires only `rust`, whose `--locked` steps reject a nix-form
-  lockfile (#1020). `proofs` (the proofs and the ignored differential tests)
+  clippy, test, `cargo deny check`, and the proof run only where
+  `cargo-creusot` is on `PATH` (inside `nix develop`); elsewhere the proof
+  jobs skip (#1012). On a PR, CI requires only `rust`, whose `--locked` steps
+  reject a nix-form lockfile (#1020). `proofs` (the proofs and the ignored differential tests)
   runs on pushes to main, and `release.yaml` publishes a tag only if it passed
   on that commit. A red `proofs` on main is fixed before the next tag.
 - Kani harnesses (`crates/shguard-syntax/src/lex/kani.rs`) are not in the flake or
@@ -281,8 +282,8 @@ origin/main`; that fails in Claude Code's sandbox, where `EnterWorktree`
 creates one on a local branch `worktree-<name>`, pushed with
 `git push -u origin HEAD:<type>/<slug>`), never in the shared checkout. One
 self-contained change per PR; remote branches are `<type>/<short-slug>`;
-commits follow
-Contextual Commits (English). Verify before pushing: `cargo fmt --all -- --check`,
+commits follow Contextual Commits (English). Verify before pushing:
+`cargo fmt --all -- --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`,
 `cargo test --workspace`, `cargo deny check`, plus the proof run for kernel
 changes. Every PR runs `verify.yaml`; confirm `rust` is green before merging
