@@ -38,7 +38,8 @@ pub enum Location {
     /// No place to look: `HOME` is unset or empty and `SHGUARD_CONFIG` is
     /// not set. The defaults apply.
     Nowhere,
-    /// `$HOME/.config/shguard/config.toml`. A missing file is fine.
+    /// `$HOME/.config/shguard/config.toml`. A missing file is fine,
+    /// a dangling symlink on the path is a load error.
     Default(PathBuf),
     /// `SHGUARD_CONFIG`. A missing file is a load error.
     Explicit(PathBuf),
