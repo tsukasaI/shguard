@@ -325,6 +325,51 @@ fn permission_denied_default_path_is_a_load_error() {
     assert_eq!(decision(&out).as_deref(), Some("deny"));
 }
 
+#[cfg(unix)]
+#[test]
+fn dangling_symlink_on_the_default_path_is_a_load_error() {
+    use std::os::unix::fs::symlink;
+    for link in [
+        ".config/shguard/config.toml",
+        ".config/shguard",
+        ".config",
+        "",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        let target = dir.path().join("target");
+        let at = if link.is_empty() {
+            home.clone()
+        } else {
+            home.join(link)
+        };
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        symlink(&target, &at).unwrap();
+        let hook = || {
+            let mut cmd = binary();
+            cmd.env("HOME", &home).env_remove("SHGUARD_CONFIG");
+            decision(&spawn(cmd, &bash("ls -la")))
+        };
+        let check = || {
+            let mut cmd = binary();
+            cmd.args(["check", "--config"])
+                .env("HOME", &home)
+                .env_remove("SHGUARD_CONFIG");
+            spawn(cmd, b"").status.code()
+        };
+        assert_eq!(hook().as_deref(), Some("deny"), "dangling {link:?}");
+        assert_eq!(check(), Some(1), "dangling {link:?}");
+
+        if link.ends_with("config.toml") {
+            std::fs::write(&target, "ask_outcome = \"ask\"\n").unwrap();
+        } else {
+            std::fs::create_dir(&target).unwrap();
+        }
+        assert_eq!(hook().as_deref(), Some("allow"), "live {link:?}");
+        assert_eq!(check(), Some(0), "live {link:?}");
+    }
+}
+
 #[test]
 fn empty_home_counts_as_unset() {
     let mut cmd = binary();
