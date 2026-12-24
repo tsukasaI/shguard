@@ -345,10 +345,10 @@ fn dangling_symlink_on_the_default_path_is_a_load_error() {
         };
         std::fs::create_dir_all(at.parent().unwrap()).unwrap();
         symlink(&target, &at).unwrap();
-        let hook = || {
+        let hook = |command: &str| {
             let mut cmd = binary();
             cmd.env("HOME", &home).env_remove("SHGUARD_CONFIG");
-            decision(&spawn(cmd, &bash("ls -la")))
+            decision(&spawn(cmd, &bash(command)))
         };
         let check = || {
             let mut cmd = binary();
@@ -357,15 +357,16 @@ fn dangling_symlink_on_the_default_path_is_a_load_error() {
                 .env_remove("SHGUARD_CONFIG");
             spawn(cmd, b"").status.code()
         };
-        assert_eq!(hook().as_deref(), Some("deny"), "dangling {link:?}");
+        assert_eq!(hook("ls -la").as_deref(), Some("deny"), "dangling {link:?}");
         assert_eq!(check(), Some(1), "dangling {link:?}");
 
         if link.ends_with("config.toml") {
             std::fs::write(&target, "ask_outcome = \"ask\"\n").unwrap();
+            assert_eq!(hook("uname").as_deref(), Some("ask"), "live {link:?}");
         } else {
             std::fs::create_dir(&target).unwrap();
         }
-        assert_eq!(hook().as_deref(), Some("allow"), "live {link:?}");
+        assert_eq!(hook("ls -la").as_deref(), Some("allow"), "live {link:?}");
         assert_eq!(check(), Some(0), "live {link:?}");
     }
 }

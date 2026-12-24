@@ -293,8 +293,6 @@ fn init_config(location: Location) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Only nothing at the default path means "no config"; a dangling symlink on
-/// the way there is a load error.
 fn load_settings(location: Location) -> Result<Settings, Failed> {
     let (path, optional) = match location {
         Location::Nowhere => return settings(EMBEDDED, None),
@@ -317,10 +315,13 @@ fn load_settings(location: Location) -> Result<Settings, Failed> {
     match std::fs::read_to_string(&path) {
         Ok(text) => settings(EMBEDDED, Some((&name, &text))),
         Err(e) if optional && e.kind() == std::io::ErrorKind::NotFound => {
-            if is_absent(&path) {
+            let Some(blocked) = blocked_at(&path) else {
                 return settings(EMBEDDED, None);
-            }
-            let error = std::io::Error::new(e.kind(), "the path has a dangling symlink");
+            };
+            let error = std::io::Error::new(
+                e.kind(),
+                format!("{blocked:?} is a dangling symlink or cannot be resolved"),
+            );
             Err(Failed {
                 errors: vec![LoadError::Read { file: name, error }],
                 warnings: Vec::new(),
@@ -336,20 +337,20 @@ fn load_settings(location: Location) -> Result<Settings, Failed> {
 // Not the read's `NotFound` alone: a dangling symlink, at the file or at a
 // directory above it, gives the same error, and the user's rules would be
 // dropped without a word.
-fn is_absent(path: &Path) -> bool {
+fn blocked_at(path: &Path) -> Option<&Path> {
     for p in path.ancestors() {
         match std::fs::symlink_metadata(p) {
-            Ok(_) => return p != path && std::fs::metadata(p).is_ok(),
+            Ok(_) if p != path && std::fs::metadata(p).is_ok() => return None,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => return false,
+            Ok(_) | Err(_) => return Some(p),
         }
     }
-    true
+    None
 }
 
 fn note_embedded_only(location: &Location, err: &mut impl Write) {
     match location {
-        Location::Default(p) if is_absent(p) => {
+        Location::Default(p) if blocked_at(p).is_none() => {
             drop(writeln!(
                 err,
                 "shguard check: no config at {}; checked the embedded catalog only",
