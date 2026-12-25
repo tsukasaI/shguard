@@ -9,7 +9,7 @@ mod common;
 use std::process::Command;
 
 use common::decide;
-use shguard::catalog::{Checked, GuidanceText, LoadError, Loaded, Origin, RowOrigin, Source, load};
+use shguard::catalog::{Checked, LoadError, Loaded, Origin, RowOrigin, Source, load};
 use shguard_kernel::ast::{Opaque, Part};
 use shguard_kernel::catalog::{
     Catalog, Cwd, DashDash, Grammar, LongName, Opt, OptName, OptValue, Order, PlusWords, Role, Row,
@@ -1368,7 +1368,7 @@ fn valid_catalog_equals_hand_built() {
         Cwd::Keeps,
     )
     .unwrap();
-    assert_eq!(l.catalog, Catalog::new(vec![ls, cd, rm, sh, sh_c]));
+    assert_eq!(l.catalog(), &Catalog::new(vec![ls, cd, rm, sh, sh_c]));
     let expected = Rule::new(
         RuleId(0),
         Scope::PipeInto,
@@ -1393,8 +1393,9 @@ fn valid_catalog_equals_hand_built() {
         Outcome::Block,
     )
     .unwrap();
-    assert_eq!(l.rules, vec![expected]);
-    assert_eq!(l.rule_ids, vec!["rm-root".to_owned()]);
+    assert_eq!(l.rules(), [expected]);
+    assert_eq!(l.rule_id(RuleId(0)), Some("rm-root"));
+    assert_eq!(l.rule_id(RuleId(1)), None);
 }
 
 #[test]
@@ -1697,18 +1698,14 @@ fn reason_and_hint_texts_are_checked() {
         rule("reason = \"rm -r of / is never wanted\"")
     );
     let l = loaded(&ok);
-    assert_eq!(
-        l.rule_reasons
-            .iter()
-            .map(|r| r.as_ref().map(GuidanceText::as_str))
-            .collect::<Vec<_>>(),
-        vec![Some("rm -r of / is never wanted")]
-    );
-    assert_eq!(l.hints.len(), 1);
-    assert_eq!(
-        loaded(&format!("{rm}{}", rule(""))).rule_reasons,
-        vec![None]
-    );
+    assert_eq!(l.rules().len(), 1);
+    assert_eq!(l.rule_reason(RuleId(0)), Some("rm -r of / is never wanted"));
+    assert_eq!(l.rule_reason(RuleId(1)), None);
+    assert_eq!(l.hints().len(), 1);
+    let unreasoned = loaded(&format!("{rm}{}", rule("")));
+    assert_eq!(unreasoned.rules().len(), 1);
+    assert_eq!(unreasoned.rule_reason(RuleId(0)), None);
+    assert_eq!(unreasoned.rule_reason(RuleId(1)), None);
     let long = "x".repeat(301);
     for bad in [
         "",
@@ -1795,8 +1792,12 @@ fn every_embedded_rule_has_a_reason() {
     let loaded = load(shguard::catalog::EMBEDDED)
         .expect("embedded catalog loads")
         .loaded;
-    assert!(!loaded.rule_reasons.is_empty());
-    assert!(loaded.rule_reasons.iter().all(Option::is_some));
+    assert!(!loaded.rules().is_empty());
+    assert!(
+        (0_u32..)
+            .take(loaded.rules().len())
+            .all(|i| loaded.rule_reason(RuleId(i)).is_some())
+    );
 }
 
 #[test]
@@ -1810,7 +1811,7 @@ fn a_user_hint_replaces_an_embedded_one() {
     });
     let l = load(&sources).expect("loads").loaded;
     let key = vec![b"find".to_vec()];
-    let found: Vec<_> = l.hints.iter().filter(|h| h.key == key).collect();
+    let found: Vec<_> = l.hints().iter().filter(|h| h.key == key).collect();
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].text.as_str(), "mine");
     sources.push(Source {
@@ -1860,7 +1861,7 @@ fn a_user_source_named_embedded_still_replaces_the_embedded_hint() {
     });
     let l = load(&sources).expect("no DuplicateHint").loaded;
     let key = vec![b"find".to_vec()];
-    let found: Vec<_> = l.hints.iter().filter(|h| h.key == key).collect();
+    let found: Vec<_> = l.hints().iter().filter(|h| h.key == key).collect();
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].text.as_str(), "mine");
 }
@@ -1905,20 +1906,21 @@ fn row_origins_follow_the_rows_of_the_catalog_in_order() {
     ];
     let l = load(&sources).expect("loads with a warning").loaded;
     assert_eq!(
-        l.row_origins,
+        (0..5).map(|row| l.row_origin(row)).collect::<Vec<_>>(),
         [
-            RowOrigin::Embedded,
-            RowOrigin::Embedded,
-            RowOrigin::User,
-            RowOrigin::WarnedUser,
-            RowOrigin::User,
+            Some(RowOrigin::Embedded),
+            Some(RowOrigin::Embedded),
+            Some(RowOrigin::User),
+            Some(RowOrigin::WarnedUser),
+            Some(RowOrigin::User),
         ]
     );
+    assert_eq!(l.row_origin(5), None);
     let origin_of = |cmd: &str| {
         let script = shguard_syntax::parse(cmd.as_bytes()).expect("parses");
         let simple = &script.items()[0].first().cmds()[0];
-        match classify_simple(&l.catalog, simple) {
-            SimpleClass::Covered { row } => l.row_origins[row],
+        match classify_simple(l.catalog(), simple) {
+            SimpleClass::Covered { row } => l.row_origin(row).expect("every row has an origin"),
             SimpleClass::Unknown(..) => panic!("{cmd} is covered by a row"),
         }
     };

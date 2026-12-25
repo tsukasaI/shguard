@@ -17,7 +17,7 @@ pub fn decide(l: &Loaded, cmd: &str) -> Decision {
     let Ok(script) = shguard_syntax::parse(cmd.as_bytes()) else {
         panic!("`{cmd}` is outside the subset");
     };
-    shguard_kernel::decide::decide(&l.catalog, &l.rules, StartDir::Project, script).decision()
+    shguard_kernel::decide::decide(l.catalog(), l.rules(), StartDir::Project, script).decision()
 }
 
 pub fn assert_all(cmds: &[&str], want: Decision) {
