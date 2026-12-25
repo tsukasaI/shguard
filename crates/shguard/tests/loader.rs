@@ -1705,6 +1705,7 @@ fn reason_and_hint_texts_are_checked() {
     let unreasoned = loaded(&format!("{rm}{}", rule("")));
     assert_eq!(unreasoned.rules().len(), 1);
     assert_eq!(unreasoned.rule_reason(RuleId(0)), None);
+    assert_eq!(unreasoned.rule_reason(RuleId(1)), None);
     let long = "x".repeat(301);
     for bad in [
         "",
