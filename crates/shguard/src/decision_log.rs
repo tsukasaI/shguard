@@ -166,8 +166,9 @@ where
 
 const LOG_WAIT: Duration = Duration::from_millis(500);
 
-/// The write is bounded by a short wait, so a blocking log cannot hold the
-/// hook.
+/// Waits only briefly for the write. After `TimedOut` the write may still
+/// complete, so call this only in a process that exits soon after, as
+/// [`log_bounded`] says.
 ///
 /// # Errors
 ///

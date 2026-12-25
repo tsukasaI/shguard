@@ -71,7 +71,7 @@ The proof-shape ADR (confirmed Creusot 0.14 spellings) is `spikes/README.md`.
 - `crates/shguard-syntax/`: subset lexer/parser to the kernel AST; Kani,
   proptest and differential tests.
 - `crates/shguard/`: lib + bin; hook adapter, CLI, config, TOML loader,
-  decision log. `main` is the composition root (env/config read once there).
+  decision log. `main` is the composition root (env read and config loaded once from there).
 - `catalog/*.toml`: embedded default catalog and rules.
 - `acceptance/`: corpora (`must_not_allow`, `guardfall`, ...). Their
   old-engine fields are not expectations.
