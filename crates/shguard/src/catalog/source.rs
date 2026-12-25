@@ -18,14 +18,25 @@ pub struct Source<'a> {
     pub text: &'a str,
 }
 
+#[derive(Debug)]
+pub(crate) struct ParsedSource {
+    pub(crate) name: String,
+    pub(crate) origin: Origin,
+    pub(crate) file: ParsedFile,
+}
+
 pub(crate) fn parse_sources(
     sources: &[Source<'_>],
     errs: &mut Vec<LoadError>,
-) -> Vec<(String, Origin, ParsedFile)> {
+) -> Vec<ParsedSource> {
     let mut files = Vec::new();
     for src in sources {
         match parse_file(src.name, src.text) {
-            Ok(file) => files.push((src.name.to_owned(), src.origin, file)),
+            Ok(file) => files.push(ParsedSource {
+                name: src.name.to_owned(),
+                origin: src.origin,
+                file,
+            }),
             Err(e) => errs.push(e),
         }
     }

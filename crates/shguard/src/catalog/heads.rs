@@ -257,7 +257,7 @@ pub(super) fn code_options(head: &[u8]) -> Option<&'static CodeOptions> {
 }
 
 pub(super) fn code_option_hit(c: &CodeOptions, name: &OptName) -> Option<&'static str> {
-    let (_, long) = names_of(name);
+    let long = names_of(name).long;
     c.opts.iter().copied().find(|s| {
         let exact = spelling(s.as_bytes()).is_some_and(|code| overlaps(name, &code));
         let abbrev = c.abbrev

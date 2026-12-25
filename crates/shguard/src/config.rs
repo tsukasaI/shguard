@@ -14,9 +14,10 @@ use shguard_kernel::relaxed::StrictHeads;
 pub use crate::catalog::AskOutcome;
 use crate::catalog::heads::NEVER_RELAXED_HEADS;
 use crate::catalog::load::load_files;
-use crate::catalog::source::parse_sources;
+use crate::catalog::source::{ParsedSource, parse_sources};
 use crate::catalog::{
-    Checked, EMBEDDED, Failed, LoadError, LoadWarning, Loaded, Origin, Source, parse_config,
+    Checked, EMBEDDED, Failed, LoadError, LoadWarning, Loaded, Origin, ParsedConfig, Source,
+    parse_config,
 };
 
 #[derive(Debug)]
@@ -87,7 +88,13 @@ pub fn load(location: Location) -> Result<Settings, Failed> {
     };
     let name = path.to_string_lossy().into_owned();
     match std::fs::read_to_string(&path) {
-        Ok(text) => settings(EMBEDDED, Some((&name, &text))),
+        Ok(text) => settings(
+            EMBEDDED,
+            Some(File {
+                name: &name,
+                text: &text,
+            }),
+        ),
         Err(e) if optional && e.kind() == std::io::ErrorKind::NotFound => settings(EMBEDDED, None),
         Err(error) => Err(Failed {
             errors: vec![LoadError::Read { file: name, error }],
@@ -96,22 +103,32 @@ pub fn load(location: Location) -> Result<Settings, Failed> {
     }
 }
 
-/// `config` is the config file's name and its text, in that order.
-pub fn settings(embedded: &[Source<'_>], config: Option<(&str, &str)>) -> Result<Settings, Failed> {
+#[derive(Debug, Clone, Copy)]
+pub struct File<'a> {
+    /// The name used in error messages; display only.
+    pub name: &'a str,
+    pub text: &'a str,
+}
+
+pub fn settings(embedded: &[Source<'_>], config: Option<File<'_>>) -> Result<Settings, Failed> {
     let mut errs = Vec::new();
     let mut files = parse_sources(embedded, &mut errs);
     let mut ask_outcome = AskOutcome::default();
     let mut decision_log = None;
     let mut sandbox_heads = None;
     let mut config_name = "";
-    if let Some((name, text)) = config {
+    if let Some(File { name, text }) = config {
         config_name = name;
         match parse_config(name, text) {
-            Ok((head, f)) => {
+            Ok(ParsedConfig { head, file }) => {
                 ask_outcome = head.ask_outcome;
                 decision_log = head.decision_log;
                 sandbox_heads = head.sandbox;
-                files.push((name.to_owned(), Origin::User, f));
+                files.push(ParsedSource {
+                    name: name.to_owned(),
+                    origin: Origin::User,
+                    file,
+                });
             }
             Err(e) => errs.push(e),
         }
@@ -203,16 +220,40 @@ mod tests {
 
     #[test]
     fn config_fields() {
-        let ok = settings(&[], Some(("c", "ask_outcome = \"ask\"\n")));
+        let ok = settings(
+            &[],
+            Some(File {
+                name: "c",
+                text: "ask_outcome = \"ask\"\n",
+            }),
+        );
         assert!(matches!(ok, Ok(s) if s.ask_outcome == AskOutcome::Ask));
         let default = settings(&[], None);
         assert!(matches!(default, Ok(s) if s.ask_outcome == AskOutcome::Deny));
-        assert!(settings(&[], Some(("c", "bogus = 1\n"))).is_err());
-        assert!(settings(&[], Some(("c", "ask_outcome = \"allow\"\n"))).is_err());
+        assert!(
+            settings(
+                &[],
+                Some(File {
+                    name: "c",
+                    text: "bogus = 1\n"
+                })
+            )
+            .is_err()
+        );
+        assert!(
+            settings(
+                &[],
+                Some(File {
+                    name: "c",
+                    text: "ask_outcome = \"allow\"\n"
+                })
+            )
+            .is_err()
+        );
     }
 
     fn first_error(text: &str) -> LoadError {
-        match settings(&[], Some(("c", text))) {
+        match settings(&[], Some(File { name: "c", text })) {
             Ok(_) => panic!("`{text}` loads"),
             Err(mut e) => e.errors.remove(0),
         }
@@ -220,7 +261,13 @@ mod tests {
 
     #[test]
     fn decision_log_must_be_absolute() {
-        let ok = settings(&[], Some(("c", "decision_log = \"/var/log/d.jsonl\"\n")));
+        let ok = settings(
+            &[],
+            Some(File {
+                name: "c",
+                text: "decision_log = \"/var/log/d.jsonl\"\n",
+            }),
+        );
         assert!(matches!(ok, Ok(s) if s.decision_log == Some(PathBuf::from("/var/log/d.jsonl"))));
         assert!(matches!(
             first_error("decision_log = \"d.jsonl\"\n"),
@@ -252,6 +299,15 @@ mod tests {
                 "{text}"
             );
         }
-        assert!(settings(&[], Some(("c", "# [[deny]]\n# id = \"x\"\n"))).is_ok());
+        assert!(
+            settings(
+                &[],
+                Some(File {
+                    name: "c",
+                    text: "# [[deny]]\n# id = \"x\"\n"
+                })
+            )
+            .is_ok()
+        );
     }
 }

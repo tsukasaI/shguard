@@ -9,6 +9,7 @@ mod common;
 
 use common::embedded;
 use shguard::catalog::Loaded;
+use shguard::config;
 use shguard_kernel::decide::StartDir;
 use shguard_kernel::decision::Decision;
 
@@ -114,7 +115,13 @@ const CORPORA: &[&str] = &[
 
 fn both_modes() -> Vec<(String, Decision, Decision)> {
     let cfg = "[sandbox]\nstrict_heads = [\"git\", \"gh\", \"go\"]\n";
-    let s = match shguard::config::settings(shguard::catalog::EMBEDDED, Some(("c.toml", cfg))) {
+    let s = match shguard::config::settings(
+        shguard::catalog::EMBEDDED,
+        Some(config::File {
+            name: "c.toml",
+            text: cfg,
+        }),
+    ) {
         Ok(s) => s,
         Err(e) => panic!("{e:?}"),
     };
@@ -176,7 +183,13 @@ fn rank(d: Decision) -> u8 {
 #[test]
 fn starting_away_from_the_project_never_lowers_a_decision_in_any_corpus() {
     let cfg = "[sandbox]\nstrict_heads = [\"git\", \"gh\", \"go\"]\n";
-    let s = match shguard::config::settings(shguard::catalog::EMBEDDED, Some(("c.toml", cfg))) {
+    let s = match shguard::config::settings(
+        shguard::catalog::EMBEDDED,
+        Some(config::File {
+            name: "c.toml",
+            text: cfg,
+        }),
+    ) {
         Ok(s) => s,
         Err(e) => panic!("{e:?}"),
     };

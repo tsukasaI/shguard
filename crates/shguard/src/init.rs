@@ -133,11 +133,17 @@ pub fn write_config(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{AskOutcome, settings};
+    use crate::config::{self, AskOutcome, settings};
 
     #[test]
     fn config_text_loads_with_ask_outcome_ask() {
-        let Ok(s) = settings(&[], Some(("init", CONFIG_TEXT))) else {
+        let Ok(s) = settings(
+            &[],
+            Some(config::File {
+                name: "init",
+                text: CONFIG_TEXT,
+            }),
+        ) else {
             panic!("the init config does not load");
         };
         assert_eq!(s.ask_outcome, AskOutcome::Ask);

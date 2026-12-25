@@ -1,11 +1,10 @@
 use shguard_kernel::catalog::Catalog;
 use shguard_kernel::rule::{Rule, RuleId};
 
-use super::dto::RuleDto;
 use super::guidance::{GuidanceText, Hint, build_hint};
 use super::row::{RowOrigin, build_row, check_rows};
-use super::rule::{BuiltRules, build_rules};
-use super::source::{Origin, ParsedFile, Source, parse_sources};
+use super::rule::{BuiltRules, FileRule, build_rules};
+use super::source::{Origin, ParsedFile, ParsedSource, Source, parse_sources};
 use super::{Failed, LoadError, LoadWarning};
 
 #[derive(Debug)]
@@ -72,30 +71,43 @@ pub fn load(sources: &[Source<'_>]) -> Result<Checked, Failed> {
     load_files(files, errs)
 }
 
+struct SourcedHint {
+    hint: Hint,
+    origin: Origin,
+}
+
 pub(crate) fn load_files(
-    files: Vec<(String, Origin, ParsedFile)>,
+    files: Vec<ParsedSource>,
     mut errs: Vec<LoadError>,
 ) -> Result<Checked, Failed> {
     let mut warnings = Vec::new();
     let mut entries = Vec::new();
-    let mut rule_dtos: Vec<(String, RuleDto)> = Vec::new();
-    let mut hints: Vec<(Hint, Origin)> = Vec::new();
-    for (name, origin, ParsedFile(file)) in files {
+    let mut rule_dtos: Vec<FileRule> = Vec::new();
+    let mut hints: Vec<SourcedHint> = Vec::new();
+    for ParsedSource {
+        name,
+        origin,
+        file: ParsedFile(file),
+    } in files
+    {
         for row in file.row {
             entries.push(build_row(&name, origin, row, &mut errs, &mut warnings));
         }
-        rule_dtos.extend(file.rule.into_iter().map(|r| (name.clone(), r)));
+        rule_dtos.extend(file.rule.into_iter().map(|dto| FileRule {
+            file: name.clone(),
+            dto,
+        }));
         // A user hint replaces an embedded hint with the same key; two
         // hints of one origin with the same key stay an error.
         for h in file.hint {
             let pool: Vec<&Hint> = hints
                 .iter()
-                .filter(|(_, o)| origin == Origin::Embedded || *o == Origin::User)
-                .map(|(h, _)| h)
+                .filter(|s| origin == Origin::Embedded || s.origin == Origin::User)
+                .map(|s| &s.hint)
                 .collect();
             if let Some(hint) = build_hint(&name, h, &pool, &mut errs) {
-                hints.retain(|(x, _)| x.key != hint.key);
-                hints.push((hint, origin));
+                hints.retain(|s| s.hint.key != hint.key);
+                hints.push(SourcedHint { hint, origin });
             }
         }
     }
@@ -111,7 +123,7 @@ pub(crate) fn load_files(
             warnings,
         });
     }
-    let hints: Vec<Hint> = hints.into_iter().map(|(h, _)| h).collect();
+    let hints: Vec<Hint> = hints.into_iter().map(|s| s.hint).collect();
     let mut rows = Vec::new();
     let mut row_origins = Vec::new();
     for e in entries {

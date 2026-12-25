@@ -141,9 +141,20 @@ fn bump(counts: &mut HashMap<String, u64>, key: &str) {
     *n = n.saturating_add(1);
 }
 
-fn ranked(counts: &HashMap<String, u64>) -> Vec<(&str, u64)> {
-    let mut rows: Vec<(&str, u64)> = counts.iter().map(|(k, n)| (k.as_str(), *n)).collect();
-    rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+struct Ranked<'a> {
+    key: &'a str,
+    count: u64,
+}
+
+fn ranked(counts: &HashMap<String, u64>) -> Vec<Ranked<'_>> {
+    let mut rows: Vec<Ranked<'_>> = counts
+        .iter()
+        .map(|(k, n)| Ranked {
+            key: k.as_str(),
+            count: *n,
+        })
+        .collect();
+    rows.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.key.cmp(b.key)));
     rows
 }
 
@@ -165,10 +176,14 @@ fn display_command(command: &str) -> String {
 impl Tally {
     /// Writes the report: at most `limit` classes, then the total.
     pub fn write_to(&self, limit: usize, out: &mut impl Write) -> io::Result<()> {
-        for (class, count) in ranked(&self.classes).into_iter().take(limit) {
+        for Ranked { key: class, count } in ranked(&self.classes).into_iter().take(limit) {
             writeln!(out, "{count}\t{class}")?;
             if let Some(commands) = self.commands.get(class) {
-                for (command, n) in ranked(commands).into_iter().take(COMMANDS_PER_CLASS) {
+                for Ranked {
+                    key: command,
+                    count: n,
+                } in ranked(commands).into_iter().take(COMMANDS_PER_CLASS)
+                {
                     let shown = display_command(command);
                     writeln!(out, "\t{n}\t{shown}")?;
                 }
