@@ -1,5 +1,6 @@
-//! The decision flow of hook mode. It is pure: `main` reads stdin, the
-//! environment and the config, and writes the result.
+//! The decision flow of hook mode, from a parsed request to a response. It is
+//! pure: `main` reads stdin, the environment and the config, parses the input,
+//! and writes the result.
 //!
 //! If the config or catalog failed to load, every Bash call is denied,
 //! whatever `ask_outcome` says. A Block is always a deny.
@@ -20,10 +21,57 @@ use shguard_syntax::parse;
 use crate::catalog::{GuidanceText, Hint, LoadError, Loaded, RowOrigin};
 use crate::config::{AskOutcome, Settings};
 use crate::decision_class::DecisionClass;
-use crate::hook::{Request, Response, SandboxChoice, parse_request};
 
-/// The most stdin the hook reads. More is malformed.
-pub const INPUT_CAP: usize = 1024 * 1024;
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Request {
+    /// A tool other than Bash. The hook gives no decision for it.
+    NotBash,
+    /// A Bash call, its command, whether the call opts out of the harness
+    /// sandbox, and the top-level `cwd` when the input has one.
+    Command {
+        command: String,
+        sandbox: SandboxChoice,
+        cwd: Option<String>,
+    },
+    /// The input is not what the hook contract promises. The text says why
+    /// and never contains input bytes.
+    Malformed(&'static str),
+}
+
+/// Whether a Bash call asks to run outside the harness sandbox
+/// (`tool_input.dangerouslyDisableSandbox`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SandboxChoice {
+    /// The call keeps the sandbox: the field is absent or `false`.
+    Default,
+    /// The call opts out: the field is `true`.
+    OptedOut,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Response {
+    Allow(String),
+    Ask(String),
+    Deny(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct WireDecision<'reason> {
+    pub word: &'static str,
+    pub reason: &'reason str,
+}
+
+impl Response {
+    #[must_use]
+    pub(crate) fn decision(&self) -> WireDecision<'_> {
+        let (word, reason) = match self {
+            Self::Allow(r) => ("allow", r),
+            Self::Ask(r) => ("ask", r),
+            Self::Deny(r) => ("deny", r),
+        };
+        WireDecision { word, reason }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AllowKind {
@@ -69,7 +117,7 @@ pub struct Decided {
     pub class: DecisionClass,
 }
 
-/// One answer: the Bash command of the stdin (if it had one) and the decision
+/// One answer: the Bash command of the request (if it had one) and the decision
 /// (`None` when there is none, as for a non-Bash tool).
 #[derive(Debug)]
 pub struct Answered {
@@ -89,17 +137,12 @@ impl Answered {
 /// that this module does no I/O.
 #[must_use]
 pub fn answer(
-    stdin: &[u8],
+    request: Request,
     settings: Result<&Settings, &[LoadError]>,
     start_of: impl Fn(Option<&str>) -> StartDir,
 ) -> Answered {
-    let request = if stdin.len() > INPUT_CAP {
-        Request::Malformed("hook input is larger than 1 MiB")
-    } else {
-        parse_request(stdin)
-    };
     let command = match &request {
-        Request::Command(c, _, _) => Some(c.clone()),
+        Request::Command { command, .. } => Some(command.clone()),
         Request::NotBash | Request::Malformed(_) => None,
     };
     Answered {
@@ -115,7 +158,7 @@ fn decide_request(
 ) -> Option<Decided> {
     match (request, settings) {
         (Request::NotBash, Ok(_) | Err(_)) => None,
-        (Request::Malformed(_) | Request::Command(..), Err(errs)) => Some(Decided {
+        (Request::Malformed(_) | Request::Command { .. }, Err(errs)) => Some(Decided {
             response: Response::Deny(load_reason(errs)),
             class: DecisionClass::LoadError,
         }),
@@ -123,9 +166,16 @@ fn decide_request(
             Judged::Ask(why.to_owned(), DecisionClass::MalformedInput),
             s,
         )),
-        (Request::Command(command, choice, cwd), Ok(s)) => {
+        (
+            Request::Command {
+                command,
+                sandbox,
+                cwd,
+            },
+            Ok(s),
+        ) => {
             let start = start_of(cwd.as_deref());
-            Some(settle(judge(&command, choice, start, s), s))
+            Some(settle(judge(&command, sandbox, start, s), s))
         }
     }
 }
@@ -329,7 +379,7 @@ mod tests {
     use super::*;
     use crate::catalog::{Origin, Source};
     use crate::config::settings;
-    use crate::hook::render;
+    use crate::hook::{INPUT_CAP, parse_request, render};
     use serde_json::Value;
 
     const CATALOG: &str = r#"
@@ -346,7 +396,7 @@ short = "a"
 "#;
 
     fn respond(stdin: &[u8], settings: Result<&Settings, &[LoadError]>) -> Value {
-        render(answer(stdin, settings, at_root).response())
+        render(answer(parse_request(stdin), settings, at_root).response())
     }
 
     fn at_root(_cwd: Option<&str>) -> StartDir {
@@ -467,7 +517,7 @@ short = "a"
             Ok(s) => s,
             Err(e) => panic!("{e:?}"),
         };
-        let answered = answer(&bash(cmd), Ok(&s), at_root);
+        let answered = answer(parse_request(&bash(cmd)), Ok(&s), at_root);
         let response = answered.response();
         assert_eq!(decision(&render(response)), Some("allow"), "{cmd}");
         let line = answered.decision.as_ref().map(|d| {
@@ -515,7 +565,7 @@ short = "a"
             Ok(s) => s,
             Err(e) => panic!("{e:?}"),
         };
-        answer(stdin, Ok(&s), at_root)
+        answer(parse_request(stdin), Ok(&s), at_root)
             .decision
             .map(|d| d.class.as_str())
     }
@@ -547,7 +597,7 @@ short = "a"
             file: "f".to_owned(),
             item: "row `x`".to_owned(),
         }];
-        let loaded = answer(&bash("ls"), Err(&errs), at_root);
+        let loaded = answer(parse_request(&bash("ls")), Err(&errs), at_root);
         assert_eq!(
             loaded.decision.map(|d| d.class.as_str()),
             Some("load_error")

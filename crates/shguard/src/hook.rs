@@ -1,29 +1,12 @@
-//! The hook wire format: the `PreToolUse` input we read and the output we
-//! write. Nothing here decides anything.
+//! The hook wire format: parsing the `PreToolUse` input we read and rendering
+//! the output we write. No command is judged here.
 
 use serde_json::{Value, json};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Request {
-    /// A tool other than Bash. The hook gives no decision for it.
-    NotBash,
-    /// A Bash call, its command, whether the call opts out of the harness
-    /// sandbox, and the top-level `cwd` when the input has one.
-    Command(String, SandboxChoice, Option<String>),
-    /// The input is not what the hook contract promises. The text says why
-    /// and never contains input bytes.
-    Malformed(&'static str),
-}
+use crate::respond::{Request, Response, SandboxChoice, WireDecision};
 
-/// Whether a Bash call asks to run outside the harness sandbox
-/// (`tool_input.dangerouslyDisableSandbox`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SandboxChoice {
-    /// The call keeps the sandbox: the field is absent or `false`.
-    Default,
-    /// The call opts out: the field is `true`.
-    OptedOut,
-}
+/// The most stdin the hook reads. More is malformed.
+pub const INPUT_CAP: usize = 1024 * 1024;
 
 /// Reads the hook input. Only `tool_name` and, for Bash, `tool_input.command`,
 /// `tool_input.dangerouslyDisableSandbox` and the top-level `cwd` matter; every
@@ -31,6 +14,9 @@ pub enum SandboxChoice {
 /// string is malformed, but only for a Bash call.
 #[must_use]
 pub fn parse_request(stdin: &[u8]) -> Request {
+    if stdin.len() > INPUT_CAP {
+        return Request::Malformed("hook input is larger than 1 MiB");
+    }
     let Ok(value) = serde_json::from_slice::<Value>(stdin) else {
         return Request::Malformed("hook input is not valid UTF-8 JSON");
     };
@@ -58,31 +44,10 @@ pub fn parse_request(stdin: &[u8]) -> Request {
         Some(Value::String(s)) => Some(s.clone()),
         Some(_) => return Request::Malformed("Bash call has a `cwd` that is not a string"),
     };
-    Request::Command(command.to_owned(), choice, cwd)
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Response {
-    Allow(String),
-    Ask(String),
-    Deny(String),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct WireDecision<'reason> {
-    pub word: &'static str,
-    pub reason: &'reason str,
-}
-
-impl Response {
-    #[must_use]
-    pub(crate) fn decision(&self) -> WireDecision<'_> {
-        let (word, reason) = match self {
-            Self::Allow(r) => ("allow", r),
-            Self::Ask(r) => ("ask", r),
-            Self::Deny(r) => ("deny", r),
-        };
-        WireDecision { word, reason }
+    Request::Command {
+        command: command.to_owned(),
+        sandbox: choice,
+        cwd,
     }
 }
 
@@ -138,11 +103,11 @@ mod tests {
         let bash = br#"{"tool_name":"Bash","tool_input":{"command":"ls"},"cwd":"/"}"#;
         assert_eq!(
             parse_request(bash),
-            Request::Command(
-                "ls".to_owned(),
-                SandboxChoice::Default,
-                Some("/".to_owned())
-            )
+            Request::Command {
+                command: "ls".to_owned(),
+                sandbox: SandboxChoice::Default,
+                cwd: Some("/".to_owned()),
+            }
         );
         let opt = |v: &str| {
             parse_request(
@@ -154,11 +119,19 @@ mod tests {
         };
         assert_eq!(
             opt("true"),
-            Request::Command("ls".to_owned(), SandboxChoice::OptedOut, None)
+            Request::Command {
+                command: "ls".to_owned(),
+                sandbox: SandboxChoice::OptedOut,
+                cwd: None,
+            }
         );
         assert_eq!(
             opt("false"),
-            Request::Command("ls".to_owned(), SandboxChoice::Default, None)
+            Request::Command {
+                command: "ls".to_owned(),
+                sandbox: SandboxChoice::Default,
+                cwd: None,
+            }
         );
         for bad in ["null", "1", "\"true\"", "[]"] {
             assert!(matches!(opt(bad), Request::Malformed(_)), "{bad}");
@@ -182,7 +155,11 @@ mod tests {
         }
         assert_eq!(
             with_cwd("\"\""),
-            Request::Command("ls".to_owned(), SandboxChoice::Default, Some(String::new()))
+            Request::Command {
+                command: "ls".to_owned(),
+                sandbox: SandboxChoice::Default,
+                cwd: Some(String::new()),
+            }
         );
         for bad in [
             &b""[..],

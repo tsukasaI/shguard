@@ -6,7 +6,7 @@ use proptest::test_runner::{Config, TestCaseError, TestRunner};
 use serde_json::{Value, json};
 use shguard::catalog::{EMBEDDED, LoadError};
 use shguard::config::{Settings, settings};
-use shguard::hook::render;
+use shguard::hook::{parse_request, render};
 use shguard::respond::answer;
 use shguard_kernel::decide::StartDir;
 
@@ -36,7 +36,7 @@ fn input(cmd: &str, opt_out: Option<bool>) -> Vec<u8> {
 }
 
 fn word(s: &Settings, cmd: &str, opt_out: Option<bool>) -> String {
-    let answered = answer(&input(cmd, opt_out), Ok(s), at_root);
+    let answered = answer(parse_request(&input(cmd, opt_out)), Ok(s), at_root);
     wire_word(&render(answered.response()), cmd)
 }
 
@@ -346,7 +346,7 @@ fn a_non_boolean_opt_out_is_an_ask() {
     })
     .to_string()
     .into_bytes();
-    let answered = answer(&bad, Ok(&relaxed), at_root);
+    let answered = answer(parse_request(&bad), Ok(&relaxed), at_root);
     assert_eq!(
         wire_word(&render(answered.response()), "pnpm install"),
         "ask"
@@ -357,7 +357,7 @@ fn a_non_boolean_opt_out_is_an_ask() {
 fn a_relaxed_allow_has_its_own_class() {
     let relaxed = load(SANDBOX);
     let class = |cmd: &str| {
-        answer(&input(cmd, None), Ok(&relaxed), at_root)
+        answer(parse_request(&input(cmd, None)), Ok(&relaxed), at_root)
             .decision
             .map(|d| d.class.as_str())
     };

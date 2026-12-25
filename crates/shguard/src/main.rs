@@ -10,8 +10,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use shguard::catalog::{EMBEDDED, Failed, LoadError, Origin, Source, load};
 use shguard::config::{Location, Settings, locate, settings};
 use shguard::decision_class::DecisionClass;
-use shguard::hook::{Response, panic_output, render, to_bytes};
-use shguard::respond::{INPUT_CAP, answer};
+use shguard::hook::{INPUT_CAP, panic_output, parse_request, render, to_bytes};
+use shguard::respond::{Response, answer};
 use shguard::{decision_log, init, report, start_dir};
 
 const USAGE: &str = "\
@@ -170,7 +170,7 @@ fn hook(location: Location, project: Option<&Path>) -> ExitCode {
     }
     let loaded = load_settings(location);
     let answered = answer(
-        &input,
+        parse_request(&input),
         loaded.as_ref().map_err(|f| f.errors.as_slice()),
         |cwd| start_dir::resolve(cwd, project),
     );
