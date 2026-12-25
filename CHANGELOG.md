@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A dangling symlink at `~/.config/shguard/config.toml`, or at a directory
+  above it, is a load error, so the hook denies every Bash call and
+  `shguard check --config` exits 1. It counted as "no config", so every user
+  rule was dropped without a message (#39). With nothing at the default path
+  the embedded catalog still applies alone.
+
 ## 0.16.0 - 2026-12-17
 
 ### Changed
