@@ -1,4 +1,5 @@
 use shguard_kernel::catalog::key_ok;
+use thiserror::Error;
 
 use super::LoadError;
 use super::dto::HintDto;
@@ -18,7 +19,7 @@ pub struct Hint {
 pub struct GuidanceText(String);
 
 impl GuidanceText {
-    pub fn new(text: String) -> Result<Self, &'static str> {
+    pub fn new(text: String) -> Result<Self, TextProblem> {
         match text_problem(&text) {
             Some(why) => Err(why),
             None => Ok(Self(text)),
@@ -31,6 +32,17 @@ impl GuidanceText {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum TextProblem {
+    /// A text of only whitespace counts as empty.
+    #[error("empty text")]
+    Empty,
+    #[error("text longer than {} bytes", TEXT_CAP)]
+    TooLong,
+    #[error("text with a control, line separator, invisible or format character")]
+    HiddenCharacter,
+}
+
 /// The most bytes a rule `reason` or a hint `text` may have.
 pub const TEXT_CAP: usize = 300;
 
@@ -38,11 +50,11 @@ pub const TEXT_CAP: usize = 300;
 /// into the hook answer that the agent reads, so a line break or an
 /// invisible or format character (which can make the text read differently
 /// from its bytes or carry hidden text) is refused.
-fn text_problem(text: &str) -> Option<&'static str> {
+fn text_problem(text: &str) -> Option<TextProblem> {
     if text.trim().is_empty() {
-        Some("empty text")
+        Some(TextProblem::Empty)
     } else if text.len() > TEXT_CAP {
-        Some("text longer than 300 bytes")
+        Some(TextProblem::TooLong)
     } else if text.chars().any(|c| {
         c.is_control()
             || matches!(
@@ -73,7 +85,7 @@ fn text_problem(text: &str) -> Option<&'static str> {
                     | '\u{E0000}'..='\u{E0FFF}'
             )
     }) {
-        Some("text with a control, line separator, invisible or format character")
+        Some(TextProblem::HiddenCharacter)
     } else {
         None
     }

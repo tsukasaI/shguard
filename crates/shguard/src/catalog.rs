@@ -16,7 +16,7 @@ mod user_config;
 
 pub use embedded::EMBEDDED;
 pub use error::{CONFIG_PATH_NOT_ABSOLUTE, Failed, LoadError, LoadWarning};
-pub use guidance::{GuidanceText, Hint, TEXT_CAP};
+pub use guidance::{GuidanceText, Hint, TEXT_CAP, TextProblem};
 pub use load::{Checked, Loaded, load};
 pub use row::RowOrigin;
 pub use source::{Origin, ParsedFile, Source};

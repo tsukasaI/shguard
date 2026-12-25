@@ -2,6 +2,8 @@ use std::fmt;
 
 use thiserror::Error;
 
+use super::guidance::TextProblem;
+
 pub const CONFIG_PATH_NOT_ABSOLUTE: &str = "SHGUARD_CONFIG must be an absolute path";
 
 /// A finding that does not stop a catalog from loading. `shguard check`
@@ -340,8 +342,8 @@ pub enum LoadError {
         file: String,
         /// Already labelled for display, as `rule "<id>"` or `hint "<key>"`.
         item: String,
-        /// Which of the limits above the text broke, in words.
-        why: &'static str,
+        /// Which of the limits above the text broke.
+        why: TextProblem,
     },
     #[error(
         "{file:?}: hint {hint:?}: empty key segment, one that starts with `-` or `+`, or one with whitespace or an invisible character"
