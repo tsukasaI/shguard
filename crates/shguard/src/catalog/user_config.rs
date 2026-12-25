@@ -1,8 +1,27 @@
 use std::path::PathBuf;
 
 use super::LoadError;
-use super::dto::{AskOutcome, ConfigDto, FileDto, SandboxDto};
+use super::dto::{AskOutcomeDto, ConfigDto, FileDto, SandboxDto};
 use super::source::ParsedFile;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum AskOutcome {
+    /// Refuse the command an Ask is about. The default, since an autonomous
+    /// session cannot answer.
+    #[default]
+    Deny,
+    /// Let Claude Code ask the user.
+    Ask,
+}
+
+impl From<AskOutcomeDto> for AskOutcome {
+    fn from(dto: AskOutcomeDto) -> Self {
+        match dto {
+            AskOutcomeDto::Deny => Self::Deny,
+            AskOutcomeDto::Ask => Self::Ask,
+        }
+    }
+}
 
 /// The settings of the user config other than its rows and rules.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,7 +74,7 @@ pub fn parse_config(name: &str, text: &str) -> Result<(ConfigHead, ParsedFile), 
     let sandbox = c.sandbox.map(|s| sandbox_heads(name, s)).transpose()?;
     Ok((
         ConfigHead {
-            ask_outcome: c.ask_outcome,
+            ask_outcome: AskOutcome::from(c.ask_outcome),
             decision_log,
             sandbox,
         },

@@ -14,11 +14,10 @@ pub(crate) mod source;
 mod spelling;
 mod user_config;
 
-pub use dto::AskOutcome;
 pub use embedded::EMBEDDED;
 pub use error::{Failed, LoadError, LoadWarning};
 pub use guidance::{GuidanceText, Hint, TEXT_CAP};
 pub use load::{Checked, Loaded, load};
 pub use row::RowOrigin;
 pub use source::{Origin, ParsedFile, Source};
-pub use user_config::{ConfigHead, parse_config};
+pub use user_config::{AskOutcome, ConfigHead, parse_config};

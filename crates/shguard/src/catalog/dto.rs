@@ -15,7 +15,7 @@ pub(super) struct FileDto {
 #[serde(deny_unknown_fields)]
 pub(super) struct ConfigDto {
     #[serde(default)]
-    pub(super) ask_outcome: AskOutcome,
+    pub(super) ask_outcome: AskOutcomeDto,
     pub(super) decision_log: Option<String>,
     pub(super) sandbox: Option<SandboxDto>,
     #[serde(default)]
@@ -32,14 +32,11 @@ pub(super) struct SandboxDto {
     pub(super) strict_heads: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum AskOutcome {
-    /// Refuse the command an Ask is about. The default, since an autonomous
-    /// session cannot answer.
+pub(super) enum AskOutcomeDto {
     #[default]
     Deny,
-    /// Let Claude Code ask the user.
     Ask,
 }
 
