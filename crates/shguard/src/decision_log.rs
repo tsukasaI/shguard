@@ -164,6 +164,28 @@ where
     }
 }
 
+const LOG_WAIT: Duration = Duration::from_millis(500);
+
+/// The write is bounded by a short wait, so a blocking log cannot hold the
+/// hook.
+///
+/// # Errors
+///
+/// Those of [`log_bounded`] and [`append`].
+pub fn record(
+    path: &Path,
+    unix_secs: u64,
+    command: Option<&str>,
+    response: &Response,
+    class: DecisionClass,
+) -> io::Result<()> {
+    let Some(line) = line(&entry(unix_secs, command, response, class)) else {
+        return Ok(());
+    };
+    let owned = path.to_path_buf();
+    log_bounded(LOG_WAIT, move || append(&owned, &line))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
