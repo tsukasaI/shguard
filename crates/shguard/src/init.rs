@@ -1,7 +1,12 @@
 //! `shguard init`: the config file it writes and the Claude Code settings
 //! snippet it prints.
 
+use std::io::Write;
+
 use serde_json::{Value, json};
+
+use crate::catalog::CONFIG_PATH_NOT_ABSOLUTE;
+use crate::config::Location;
 
 /// The config `shguard init` writes.
 pub const CONFIG_TEXT: &str = r#"# shguard config. See the README for the full schema.
@@ -57,6 +62,71 @@ pub fn settings_snippet(exe: &str) -> Value {
             ]
         }
     })
+}
+
+/// `exe` is the path the printed settings snippet runs. Returns `false` if no
+/// config was written, with the reason on `err`.
+#[must_use]
+pub fn write_config(
+    location: Location,
+    exe: &str,
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> bool {
+    let path = match location {
+        Location::Default(p) | Location::Explicit(p) => p,
+        Location::Relative(p) => {
+            drop(writeln!(
+                err,
+                "shguard init: {CONFIG_PATH_NOT_ABSOLUTE}: {}",
+                p.display()
+            ));
+            return false;
+        }
+        Location::Nowhere => {
+            drop(writeln!(
+                err,
+                "shguard init: set HOME or SHGUARD_CONFIG to say where the config goes"
+            ));
+            return false;
+        }
+    };
+    if std::fs::symlink_metadata(&path).is_ok() {
+        drop(writeln!(
+            err,
+            "shguard init: {} exists; move it aside first (a shguard 0.9 config cannot be read by this version)",
+            path.display()
+        ));
+        return false;
+    }
+    let written = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+        })
+        .and_then(|mut f| f.write_all(CONFIG_TEXT.as_bytes()));
+    if let Err(e) = written {
+        drop(writeln!(
+            err,
+            "shguard init: cannot write {}: {e}",
+            path.display()
+        ));
+        return false;
+    }
+    let snippet = serde_json::to_string_pretty(&settings_snippet(exe)).unwrap_or_default();
+    drop(writeln!(
+        out,
+        "shguard init: wrote {}\n\n\
+         Add this hook to ~/.claude/settings.json (merge it into an existing \"hooks\" key).\n\
+         \"onFailure\": \"block\" makes a crash or timeout refuse the call; it needs Claude Code 2.1.295 or later.\n\n\
+         {snippet}",
+        path.display()
+    ));
+    true
 }
 
 #[cfg(test)]

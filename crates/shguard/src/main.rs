@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use shguard::catalog::{CONFIG_PATH_NOT_ABSOLUTE, Origin, Source, load};
+use shguard::check::Warnings;
 use shguard::config::{Location, Settings, locate};
 use shguard::hook::{INPUT_CAP, panic_output, parse_request, render, to_bytes};
 use shguard::respond::answer;
-use shguard::{config, decision_log, init, report, start_dir};
+use shguard::{check, config, decision_log, init, report, start_dir};
 
 const USAGE: &str = "\
 usage: shguard                          run as a Claude Code PreToolUse hook (JSON on stdin)
@@ -43,14 +43,33 @@ fn main() -> ExitCode {
             };
             check_command(rest, warnings, location)
         }
-        Some((cmd, [])) if cmd == "init" => init_config(location),
-        Some((cmd, rest)) if cmd == "report" => match rest {
-            [path] if !is_option(path) => report_log(Path::new(path), report::CommandText::Hide),
-            [flag, path] if flag == "--show-commands" && !is_option(path) => {
-                report_log(Path::new(path), report::CommandText::Show)
-            }
-            _ => usage_error(),
-        },
+        Some((cmd, [])) if cmd == "init" => {
+            let exe = std::env::current_exe()
+                .ok()
+                .and_then(|p| p.to_str().map(str::to_owned))
+                .unwrap_or_else(|| "shguard".to_owned());
+            exit_code(init::write_config(
+                location,
+                &exe,
+                &mut std::io::stdout().lock(),
+                &mut std::io::stderr().lock(),
+            ))
+        }
+        Some((cmd, rest)) if cmd == "report" => {
+            let (text, path) = match rest {
+                [path] if !is_option(path) => (report::CommandText::Hide, path),
+                [flag, path] if flag == "--show-commands" && !is_option(path) => {
+                    (report::CommandText::Show, path)
+                }
+                _ => return usage_error(),
+            };
+            exit_code(report::write(
+                Path::new(path),
+                text,
+                &mut std::io::stdout().lock(),
+                &mut std::io::stderr().lock(),
+            ))
+        }
         Some((flag, [])) if flag == "--help" || flag == "-h" => {
             drop(std::io::stdout().lock().write_all(USAGE.as_bytes()));
             ExitCode::SUCCESS
@@ -71,67 +90,36 @@ fn is_option(arg: &OsString) -> bool {
     arg.to_string_lossy().starts_with('-')
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Warnings {
-    Report,
-    Deny,
-}
-
-impl Warnings {
-    fn fails(self, printed: usize) -> bool {
-        self == Warnings::Deny && printed > 0
-    }
-}
-
 fn check_command(rest: &[OsString], warnings: Warnings, location: Location) -> ExitCode {
     match rest {
-        [flag] if flag == "--config" => {
-            let mut err = std::io::stderr().lock();
-            note_embedded_only(&location, &mut err);
-            check_config(location, warnings, &mut err)
-        }
-        [flag, path] if flag == "--config" => check_config(
+        [flag] if flag == "--config" => exit_code(check::config(
+            location,
+            warnings,
+            &mut std::io::stderr().lock(),
+        )),
+        [flag, path] if flag == "--config" => exit_code(check::config(
             Location::Explicit(PathBuf::from(path)),
             warnings,
             &mut std::io::stderr().lock(),
-        ),
+        )),
         [] => usage_error(),
         [first, ..] if is_option(first) => usage_error(),
         files => {
             let paths: Vec<PathBuf> = files.iter().map(PathBuf::from).collect();
-            check(&paths, warnings, &mut std::io::stderr().lock())
+            exit_code(check::files(
+                &paths,
+                warnings,
+                &mut std::io::stderr().lock(),
+            ))
         }
     }
 }
 
-fn report_log(path: &Path, text: report::CommandText) -> ExitCode {
-    let counted = std::fs::File::open(path)
-        .map(std::io::BufReader::new)
-        .and_then(|log| report::tally(log, text));
-    let tally = match counted {
-        Ok(t) => t,
-        Err(e) => {
-            drop(writeln!(
-                std::io::stderr().lock(),
-                "shguard report: cannot read {}: {e}",
-                path.display()
-            ));
-            return ExitCode::FAILURE;
-        }
-    };
-    let mut out = std::io::stdout().lock();
-    match tally
-        .write_to(report::DEFAULT_LIMIT, &mut out)
-        .and_then(|()| out.flush())
-    {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            drop(writeln!(
-                std::io::stderr().lock(),
-                "shguard report: cannot write the report: {e}"
-            ));
-            ExitCode::FAILURE
-        }
+fn exit_code(succeeded: bool) -> ExitCode {
+    if succeeded {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
     }
 }
 
@@ -207,175 +195,5 @@ fn hook(location: Location, project: Option<&Path>) -> ExitCode {
             ));
             ExitCode::from(EXIT_BLOCK)
         }
-    }
-}
-
-fn init_config(location: Location) -> ExitCode {
-    let mut err = std::io::stderr().lock();
-    let path = match location {
-        Location::Default(p) | Location::Explicit(p) => p,
-        Location::Relative(p) => {
-            drop(writeln!(
-                err,
-                "shguard init: {CONFIG_PATH_NOT_ABSOLUTE}: {}",
-                p.display()
-            ));
-            return ExitCode::FAILURE;
-        }
-        Location::Nowhere => {
-            drop(writeln!(
-                err,
-                "shguard init: set HOME or SHGUARD_CONFIG to say where the config goes"
-            ));
-            return ExitCode::FAILURE;
-        }
-    };
-    if std::fs::symlink_metadata(&path).is_ok() {
-        drop(writeln!(
-            err,
-            "shguard init: {} exists; move it aside first (a shguard 0.9 config cannot be read by this version)",
-            path.display()
-        ));
-        return ExitCode::FAILURE;
-    }
-    let written = path
-        .parent()
-        .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| {
-            std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-        })
-        .and_then(|mut f| f.write_all(init::CONFIG_TEXT.as_bytes()));
-    if let Err(e) = written {
-        drop(writeln!(
-            err,
-            "shguard init: cannot write {}: {e}",
-            path.display()
-        ));
-        return ExitCode::FAILURE;
-    }
-    let exe = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.to_str().map(str::to_owned))
-        .unwrap_or_else(|| "shguard".to_owned());
-    let snippet = serde_json::to_string_pretty(&init::settings_snippet(&exe)).unwrap_or_default();
-    drop(writeln!(
-        std::io::stdout().lock(),
-        "shguard init: wrote {}\n\n\
-         Add this hook to ~/.claude/settings.json (merge it into an existing \"hooks\" key).\n\
-         \"onFailure\": \"block\" makes a crash or timeout refuse the call; it needs Claude Code 2.1.295 or later.\n\n\
-         {snippet}",
-        path.display()
-    ));
-    ExitCode::SUCCESS
-}
-
-fn note_embedded_only(location: &Location, err: &mut impl Write) {
-    match location {
-        Location::Default(p)
-            if std::fs::metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) =>
-        {
-            drop(writeln!(
-                err,
-                "shguard check: no config at {}; checked the embedded catalog only",
-                p.display()
-            ));
-        }
-        Location::Nowhere => {
-            drop(writeln!(
-                err,
-                "shguard check: no config location; checked the embedded catalog only"
-            ));
-        }
-        Location::Default(_) | Location::Explicit(_) | Location::Relative(_) => {}
-    }
-}
-
-/// `decision_log` is checked only for being absolute: a path the hook cannot
-/// write passes and fails only when the hook writes it.
-fn check_config(location: Location, warnings: Warnings, err: &mut impl Write) -> ExitCode {
-    match config::load(location) {
-        Ok(s) => {
-            for w in &s.warnings {
-                drop(writeln!(err, "warning: {w}"));
-            }
-            if let Some(strict) = &s.sandbox {
-                let heads: Vec<String> = strict
-                    .heads()
-                    .iter()
-                    .map(|h| h.escape_ascii().to_string())
-                    .collect();
-                drop(writeln!(
-                    err,
-                    "sandbox mode on; strict heads in effect: {}",
-                    heads.join(" ")
-                ));
-            }
-            if warnings.fails(s.warnings.len()) {
-                ExitCode::FAILURE
-            } else {
-                ExitCode::SUCCESS
-            }
-        }
-        Err(failed) => {
-            for e in failed.errors {
-                drop(writeln!(err, "{e}"));
-            }
-            for w in &failed.warnings {
-                drop(writeln!(err, "warning: {w}"));
-            }
-            ExitCode::FAILURE
-        }
-    }
-}
-
-/// If a file cannot be read the catalog is not loaded, since the missing rows
-/// would only produce follow-on errors.
-fn check(files: &[PathBuf], warnings: Warnings, err: &mut impl Write) -> ExitCode {
-    let mut texts = Vec::new();
-    let mut failed = false;
-    for path in files {
-        let name = path.to_string_lossy().into_owned();
-        match std::fs::read_to_string(path) {
-            Ok(text) => texts.push((name, text)),
-            Err(e) => {
-                drop(writeln!(err, "{name:?}: {e}"));
-                failed = true;
-            }
-        }
-    }
-    if !failed {
-        let sources: Vec<Source<'_>> = texts
-            .iter()
-            .map(|(name, text)| Source {
-                name,
-                origin: Origin::User,
-                text,
-            })
-            .collect();
-        match load(&sources) {
-            Ok(checked) => {
-                for w in &checked.warnings {
-                    drop(writeln!(err, "warning: {w}"));
-                }
-                failed = warnings.fails(checked.warnings.len());
-            }
-            Err(load_failed) => {
-                for e in load_failed.errors {
-                    drop(writeln!(err, "{e}"));
-                }
-                for w in &load_failed.warnings {
-                    drop(writeln!(err, "warning: {w}"));
-                }
-                failed = true;
-            }
-        }
-    }
-    if failed {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
     }
 }

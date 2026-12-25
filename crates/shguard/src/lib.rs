@@ -2,6 +2,7 @@
 //! catalog, and renders the kernel's verdict as the hook output.
 
 pub mod catalog;
+pub mod check;
 pub mod config;
 pub mod decision_class;
 pub mod decision_log;
