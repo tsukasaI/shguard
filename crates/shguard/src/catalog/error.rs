@@ -36,8 +36,7 @@ pub struct Failed {
 }
 
 impl Failed {
-    /// A TOML parse error is reduced to its file name, because its text would
-    /// echo config lines to the model.
+    /// Only a TOML parse error is redacted, to its file name; any other first error is quoted in full.
     #[must_use]
     pub fn redacted_summary(&self) -> String {
         let more = match self.errors.len() {
