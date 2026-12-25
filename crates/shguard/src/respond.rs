@@ -18,7 +18,7 @@ use shguard_kernel::relaxed::{RelaxedVerdict, decide_relaxed};
 use shguard_kernel::verdict::{Addr, Reason, UnknownKind, simple_at};
 use shguard_syntax::parse;
 
-use crate::catalog::{Hint, LoadError, Loaded, RowOrigin};
+use crate::catalog::{Failed, Hint, Loaded, RowOrigin};
 use crate::config::{AskOutcome, Settings};
 use crate::decision_class::DecisionClass;
 
@@ -137,7 +137,7 @@ impl Answered {
 #[must_use]
 pub fn answer(
     request: Request,
-    settings: Result<&Settings, &[LoadError]>,
+    settings: Result<&Settings, &Failed>,
     start_of: impl Fn(Option<&str>) -> StartDir,
 ) -> Answered {
     let command = match &request {
@@ -152,13 +152,13 @@ pub fn answer(
 
 fn decide_request(
     request: Request,
-    settings: Result<&Settings, &[LoadError]>,
+    settings: Result<&Settings, &Failed>,
     start_of: &impl Fn(Option<&str>) -> StartDir,
 ) -> Option<Decided> {
     match (request, settings) {
         (Request::NotBash, Ok(_) | Err(_)) => None,
-        (Request::Malformed(_) | Request::Command { .. }, Err(errs)) => Some(Decided {
-            response: Response::Deny(load_reason(errs)),
+        (Request::Malformed(_) | Request::Command { .. }, Err(failed)) => Some(Decided {
+            response: Response::Deny(failed.redacted_summary()),
             class: DecisionClass::LoadError,
         }),
         (Request::Malformed(why), Ok(s)) => Some(settle(
@@ -196,23 +196,6 @@ fn settle(judged: Judged, settings: &Settings) -> Decided {
             };
             Decided { response, class }
         }
-    }
-}
-
-fn load_reason(errs: &[LoadError]) -> String {
-    let more = match errs.len() {
-        0 | 1 => String::new(),
-        n => format!(" (+{} more)", n - 1),
-    };
-    match errs.first() {
-        // The TOML error would echo config lines into the model's context.
-        Some(LoadError::Toml { file, .. }) => {
-            format!(
-                "shguard cannot load its config or catalog: {file:?}: invalid TOML or schema{more}"
-            )
-        }
-        Some(first) => format!("shguard cannot load its config or catalog: {first}{more}"),
-        None => "shguard cannot load its config or catalog".to_owned(),
     }
 }
 
@@ -372,7 +355,7 @@ fn unknown(kind: UnknownKind) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::{Origin, Source};
+    use crate::catalog::{LoadError, Origin, Source};
     use crate::config::settings;
     use crate::hook::{INPUT_CAP, parse_request, render};
     use serde_json::Value;
@@ -390,7 +373,7 @@ short = "l"
 short = "a"
 "#;
 
-    fn respond(stdin: &[u8], settings: Result<&Settings, &[LoadError]>) -> Value {
+    fn respond(stdin: &[u8], settings: Result<&Settings, &Failed>) -> Value {
         render(answer(parse_request(stdin), settings, at_root).response())
     }
 
@@ -588,11 +571,14 @@ short = "a"
             class_of("ask_outcome = \"deny\"\n", &bash("nothere")),
             Some("unknown:no_row")
         );
-        let errs = [LoadError::OptionLikeKey {
-            file: "f".to_owned(),
-            item: "row `x`".to_owned(),
-        }];
-        let loaded = answer(parse_request(&bash("ls")), Err(&errs), at_root);
+        let failed = Failed {
+            errors: vec![LoadError::OptionLikeKey {
+                file: "f".to_owned(),
+                item: "row `x`".to_owned(),
+            }],
+            warnings: Vec::new(),
+        };
+        let loaded = answer(parse_request(&bash("ls")), Err(&failed), at_root);
         assert_eq!(
             loaded.decision.map(|d| d.class.as_str()),
             Some("load_error")
@@ -601,15 +587,18 @@ short = "a"
 
     #[test]
     fn load_failure_denies_bash_only() {
-        let errs = [LoadError::OptionLikeKey {
-            file: "f".to_owned(),
-            item: "row `x`".to_owned(),
-        }];
-        let v = respond(&bash("ls"), Err(&errs));
+        let failed = Failed {
+            errors: vec![LoadError::OptionLikeKey {
+                file: "f".to_owned(),
+                item: "row `x`".to_owned(),
+            }],
+            warnings: Vec::new(),
+        };
+        let v = respond(&bash("ls"), Err(&failed));
         assert_eq!(decision(&v), Some("deny"));
-        assert_eq!(decision(&respond(b"junk", Err(&errs))), Some("deny"));
+        assert_eq!(decision(&respond(b"junk", Err(&failed))), Some("deny"));
         assert_eq!(
-            decision(&respond(br#"{"tool_name":"Read"}"#, Err(&errs))),
+            decision(&respond(br#"{"tool_name":"Read"}"#, Err(&failed))),
             None
         );
     }

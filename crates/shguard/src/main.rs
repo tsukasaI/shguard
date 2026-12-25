@@ -169,11 +169,9 @@ fn hook(location: Location, project: Option<&Path>) -> ExitCode {
         input.clear();
     }
     let loaded = load_settings(location);
-    let answered = answer(
-        parse_request(&input),
-        loaded.as_ref().map_err(|f| f.errors.as_slice()),
-        |cwd| start_dir::resolve(cwd, project),
-    );
+    let answered = answer(parse_request(&input), loaded.as_ref(), |cwd| {
+        start_dir::resolve(cwd, project)
+    });
     let mut out = std::io::stdout().lock();
     match out
         .write_all(&to_bytes(&render(answered.response())))
