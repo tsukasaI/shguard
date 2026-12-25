@@ -40,7 +40,7 @@ pub enum TextProblem {
     #[error("text longer than {} bytes", TEXT_CAP)]
     TooLong,
     #[error("text with a control, line separator, invisible or format character")]
-    HiddenCharacter,
+    ForbiddenCharacter,
 }
 
 /// The most bytes a rule `reason` or a hint `text` may have.
@@ -85,7 +85,7 @@ fn text_problem(text: &str) -> Option<TextProblem> {
                     | '\u{E0000}'..='\u{E0FFF}'
             )
     }) {
-        Some(TextProblem::HiddenCharacter)
+        Some(TextProblem::ForbiddenCharacter)
     } else {
         None
     }

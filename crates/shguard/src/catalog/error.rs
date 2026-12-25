@@ -334,15 +334,12 @@ pub enum LoadError {
         /// to write instead.
         normal: String,
     },
-    /// A rule `reason` or a hint `text` is empty, longer than 300 bytes
-    /// (`TEXT_CAP`), or holds a control, line separator, invisible or format
-    /// character.
+    /// A rule `reason` or a hint `text` was refused; `why` says for which limit.
     #[error("{file:?}: {item}: {why}")]
     BadText {
         file: String,
         /// Already labelled for display, as `rule "<id>"` or `hint "<key>"`.
         item: String,
-        /// Which of the limits above the text broke.
         why: TextProblem,
     },
     #[error(
