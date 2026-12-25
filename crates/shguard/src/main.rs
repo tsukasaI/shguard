@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use shguard::catalog::{EMBEDDED, Failed, LoadError, Origin, RELATIVE_PATH_MESSAGE, Source, load};
+use shguard::catalog::{
+    CONFIG_PATH_NOT_ABSOLUTE, EMBEDDED, Failed, LoadError, Origin, Source, load,
+};
 use shguard::config::{Location, Settings, locate, settings};
 use shguard::decision_class::DecisionClass;
 use shguard::hook::{INPUT_CAP, panic_output, parse_request, render, to_bytes};
@@ -234,7 +236,7 @@ fn init_config(location: Location) -> ExitCode {
         Location::Relative(p) => {
             drop(writeln!(
                 err,
-                "shguard init: {RELATIVE_PATH_MESSAGE}: {}",
+                "shguard init: {CONFIG_PATH_NOT_ABSOLUTE}: {}",
                 p.display()
             ));
             return ExitCode::FAILURE;
