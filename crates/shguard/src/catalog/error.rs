@@ -35,6 +35,28 @@ pub struct Failed {
     pub warnings: Vec<LoadWarning>,
 }
 
+impl Failed {
+    /// A TOML parse error is reduced to its file name, because its text would
+    /// echo config lines to the model.
+    #[must_use]
+    pub fn redacted_summary(&self) -> String {
+        let more = match self.errors.len() {
+            0 | 1 => String::new(),
+            n => format!(" (+{} more)", n - 1),
+        };
+        match self.errors.first() {
+            // The TOML error would echo config lines into the model's context.
+            Some(LoadError::Toml { file, .. }) => {
+                format!(
+                    "shguard cannot load its config or catalog: {file:?}: invalid TOML or schema{more}"
+                )
+            }
+            Some(first) => format!("shguard cannot load its config or catalog: {first}{more}"),
+            None => "shguard cannot load its config or catalog".to_owned(),
+        }
+    }
+}
+
 /// A problem found while loading catalog files. Every variant names the file
 /// and where in it. Unless a variant's field says otherwise, `file` is the
 /// name passed to the loader, `row` is the row key with its segments joined
