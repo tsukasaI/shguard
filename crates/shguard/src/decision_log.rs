@@ -164,6 +164,29 @@ where
     }
 }
 
+const LOG_WAIT: Duration = Duration::from_millis(500);
+
+/// Waits only briefly for the write. After `TimedOut` the write may still
+/// complete, so call this only in a process that exits soon after, as
+/// [`log_bounded`] says.
+///
+/// # Errors
+///
+/// Those of [`log_bounded`] and [`append`].
+pub fn record(
+    path: &Path,
+    unix_secs: u64,
+    command: Option<&str>,
+    response: &Response,
+    class: DecisionClass,
+) -> io::Result<()> {
+    let Some(line) = line(&entry(unix_secs, command, response, class)) else {
+        return Ok(());
+    };
+    let owned = path.to_path_buf();
+    log_bounded(LOG_WAIT, move || append(&owned, &line))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

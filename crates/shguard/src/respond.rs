@@ -1,6 +1,6 @@
 //! The decision flow of hook mode, from a parsed request to a response. It is
-//! pure: `main` reads stdin, the environment and the config, parses the input,
-//! and writes the result.
+//! pure: `main` reads stdin and the environment, loads the config, parses the
+//! input, and writes the result.
 //!
 //! If the config or catalog failed to load, every Bash call is denied,
 //! whatever `ask_outcome` says. A Block is always a deny.

@@ -5,16 +5,13 @@ use std::ffi::OsString;
 use std::io::{IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use shguard::catalog::{
-    CONFIG_PATH_NOT_ABSOLUTE, EMBEDDED, Failed, LoadError, Origin, Source, load,
-};
-use shguard::config::{Location, Settings, locate, settings};
-use shguard::decision_class::DecisionClass;
+use shguard::catalog::{CONFIG_PATH_NOT_ABSOLUTE, Origin, Source, load};
+use shguard::config::{Location, Settings, locate};
 use shguard::hook::{INPUT_CAP, panic_output, parse_request, render, to_bytes};
-use shguard::respond::{Response, answer};
-use shguard::{decision_log, init, report, start_dir};
+use shguard::respond::answer;
+use shguard::{config, decision_log, init, report, start_dir};
 
 const USAGE: &str = "\
 usage: shguard                          run as a Claude Code PreToolUse hook (JSON on stdin)
@@ -168,7 +165,7 @@ fn hook(location: Location, project: Option<&Path>) -> ExitCode {
         // Whatever was read is cut off mid-stream; answer as for bad input.
         input.clear();
     }
-    let loaded = load_settings(location);
+    let loaded = config::load(location);
     let answered = answer(parse_request(&input), loaded.as_ref(), |cwd| {
         start_dir::resolve(cwd, project)
     });
@@ -185,8 +182,11 @@ fn hook(location: Location, project: Option<&Path>) -> ExitCode {
                 ..
             }) = &loaded
                 && let Some(decided) = &answered.decision
-                && let Err(e) = log_answer(
+                && let Err(e) = decision_log::record(
                     path,
+                    SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .map_or(0, |d| d.as_secs()),
                     answered.command.as_deref(),
                     &decided.response,
                     decided.class,
@@ -208,25 +208,6 @@ fn hook(location: Location, project: Option<&Path>) -> ExitCode {
             ExitCode::from(EXIT_BLOCK)
         }
     }
-}
-
-const LOG_WAIT: Duration = Duration::from_millis(500);
-
-fn log_answer(
-    path: &Path,
-    command: Option<&str>,
-    response: &Response,
-    class: DecisionClass,
-) -> std::io::Result<()> {
-    let secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    let Some(line) = decision_log::line(&decision_log::entry(secs, command, response, class))
-    else {
-        return Ok(());
-    };
-    let owned = path.to_path_buf();
-    decision_log::log_bounded(LOG_WAIT, move || decision_log::append(&owned, &line))
 }
 
 fn init_config(location: Location) -> ExitCode {
@@ -291,32 +272,6 @@ fn init_config(location: Location) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Only a missing file at the default path means "no config".
-fn load_settings(location: Location) -> Result<Settings, Failed> {
-    let (path, optional) = match location {
-        Location::Nowhere => return settings(EMBEDDED, None),
-        Location::Default(p) => (p, true),
-        Location::Explicit(p) => (p, false),
-        Location::Relative(p) => {
-            return Err(Failed {
-                errors: vec![LoadError::ConfigPathNotAbsolute {
-                    file: p.to_string_lossy().into_owned(),
-                }],
-                warnings: Vec::new(),
-            });
-        }
-    };
-    let name = path.to_string_lossy().into_owned();
-    match std::fs::read_to_string(&path) {
-        Ok(text) => settings(EMBEDDED, Some((&name, &text))),
-        Err(e) if optional && e.kind() == std::io::ErrorKind::NotFound => settings(EMBEDDED, None),
-        Err(error) => Err(Failed {
-            errors: vec![LoadError::Read { file: name, error }],
-            warnings: Vec::new(),
-        }),
-    }
-}
-
 fn note_embedded_only(location: &Location, err: &mut impl Write) {
     match location {
         Location::Default(p)
@@ -341,7 +296,7 @@ fn note_embedded_only(location: &Location, err: &mut impl Write) {
 /// `decision_log` is checked only for being absolute: a path the hook cannot
 /// write passes and fails only when the hook writes it.
 fn check_config(location: Location, warnings: Warnings, err: &mut impl Write) -> ExitCode {
-    match load_settings(location) {
+    match config::load(location) {
         Ok(s) => {
             for w in &s.warnings {
                 drop(writeln!(err, "warning: {w}"));

@@ -16,7 +16,7 @@ use crate::catalog::heads::NEVER_RELAXED_HEADS;
 use crate::catalog::load::load_files;
 use crate::catalog::source::parse_sources;
 use crate::catalog::{
-    Checked, Failed, LoadError, LoadWarning, Loaded, Origin, Source, parse_config,
+    Checked, EMBEDDED, Failed, LoadError, LoadWarning, Loaded, Origin, Source, parse_config,
 };
 
 #[derive(Debug)]
@@ -67,6 +67,32 @@ pub fn locate(shguard_config: Option<OsString>, home: Option<OsString>) -> Locat
                 .join("config.toml"),
         ),
         None => Location::Nowhere,
+    }
+}
+
+/// Only a missing file at the default path means "no config".
+pub fn load(location: Location) -> Result<Settings, Failed> {
+    let (path, optional) = match location {
+        Location::Nowhere => return settings(EMBEDDED, None),
+        Location::Default(p) => (p, true),
+        Location::Explicit(p) => (p, false),
+        Location::Relative(p) => {
+            return Err(Failed {
+                errors: vec![LoadError::ConfigPathNotAbsolute {
+                    file: p.to_string_lossy().into_owned(),
+                }],
+                warnings: Vec::new(),
+            });
+        }
+    };
+    let name = path.to_string_lossy().into_owned();
+    match std::fs::read_to_string(&path) {
+        Ok(text) => settings(EMBEDDED, Some((&name, &text))),
+        Err(e) if optional && e.kind() == std::io::ErrorKind::NotFound => settings(EMBEDDED, None),
+        Err(error) => Err(Failed {
+            errors: vec![LoadError::Read { file: name, error }],
+            warnings: Vec::new(),
+        }),
     }
 }
 
