@@ -1783,7 +1783,8 @@ fn the_text_cap_message_names_the_cap() {
     let errs = errors(&format!("{rm}{}", rule(&format!("reason = \"{long}\""))));
     assert!(errs.iter().any(|e| matches!(
         e,
-        LoadError::BadText { why, .. } if why.contains(&shguard::catalog::TEXT_CAP.to_string())
+        LoadError::BadText { why, .. }
+            if why.to_string().contains(&shguard::catalog::TEXT_CAP.to_string())
     )));
 }
 
