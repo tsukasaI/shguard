@@ -64,8 +64,9 @@ pub fn settings_snippet(exe: &str) -> Value {
     })
 }
 
-/// `exe` is the path the printed settings snippet runs. Returns `false` if no
-/// config was written, with the reason on `err`.
+/// `exe` is the path the printed settings snippet runs. An existing file is
+/// never overwritten. Returns `false`, with the reason on `err`, unless the
+/// whole config was written; a failed write can leave a partial file.
 #[must_use]
 pub fn write_config(
     location: Location,

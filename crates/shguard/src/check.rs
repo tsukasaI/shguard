@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use crate::catalog::{self, Origin, Source};
 use crate::config::{self, Location};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Warnings {
     Report,
     Deny,
@@ -76,11 +76,10 @@ pub fn config(location: Location, warnings: Warnings, err: &mut impl Write) -> b
     }
 }
 
-/// If a file cannot be read the catalog is not loaded, since the missing rows
-/// would only produce follow-on errors.
-///
-/// Returns `false` if a file cannot be read or the catalog does not load, or if
-/// `warnings` is [`Warnings::Deny`] and a warning was written to `err`.
+/// Returns `false` if a file cannot be read (the catalog is then not loaded,
+/// since the missing rows would only produce follow-on errors), if the catalog
+/// does not load, or if `warnings` is [`Warnings::Deny`] and a warning was
+/// written to `err`.
 #[must_use]
 pub fn files(paths: &[PathBuf], warnings: Warnings, err: &mut impl Write) -> bool {
     let mut texts = Vec::new();
