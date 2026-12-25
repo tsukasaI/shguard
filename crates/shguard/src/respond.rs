@@ -26,8 +26,7 @@ use crate::decision_class::DecisionClass;
 pub enum Request {
     /// A tool other than Bash. The hook gives no decision for it.
     NotBash,
-    /// A Bash call, its command, whether the call opts out of the harness
-    /// sandbox, and the top-level `cwd` when the input has one.
+    /// A Bash call. `cwd` is the top-level `cwd` of the input, when it has one.
     Command {
         command: String,
         sandbox: SandboxChoice,
