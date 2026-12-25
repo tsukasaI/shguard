@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use shguard::catalog::{EMBEDDED, Failed, LoadError, Origin, Source, load};
+use shguard::catalog::{
+    CONFIG_PATH_NOT_ABSOLUTE, EMBEDDED, Failed, LoadError, Origin, Source, load,
+};
 use shguard::config::{Location, Settings, locate, settings};
 use shguard::decision_class::DecisionClass;
 use shguard::hook::{INPUT_CAP, panic_output, parse_request, render, to_bytes};
@@ -30,8 +32,6 @@ usage: shguard                          run as a Claude Code PreToolUse hook (JS
 /// Exit status when the hook cannot write its answer, or when it is called
 /// wrongly. Claude Code treats 2 as blocking.
 const EXIT_BLOCK: u8 = 2;
-
-const RELATIVE_PATH_MESSAGE: &str = "SHGUARD_CONFIG must be an absolute path";
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -236,7 +236,7 @@ fn init_config(location: Location) -> ExitCode {
         Location::Relative(p) => {
             drop(writeln!(
                 err,
-                "shguard init: {RELATIVE_PATH_MESSAGE}: {}",
+                "shguard init: {CONFIG_PATH_NOT_ABSOLUTE}: {}",
                 p.display()
             ));
             return ExitCode::FAILURE;
@@ -299,12 +299,8 @@ fn load_settings(location: Location) -> Result<Settings, Failed> {
         Location::Explicit(p) => (p, false),
         Location::Relative(p) => {
             return Err(Failed {
-                errors: vec![LoadError::Read {
+                errors: vec![LoadError::ConfigPathNotAbsolute {
                     file: p.to_string_lossy().into_owned(),
-                    error: std::io::Error::new(
-                        std::io::ErrorKind::InvalidInput,
-                        RELATIVE_PATH_MESSAGE,
-                    ),
                 }],
                 warnings: Vec::new(),
             });
