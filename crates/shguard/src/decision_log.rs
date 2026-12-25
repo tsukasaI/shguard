@@ -15,7 +15,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::decision_class::DecisionClass;
-use crate::hook::{Response, WireDecision};
+use crate::respond::{Response, WireDecision};
 
 /// The log line for one answer with the stable `class` name of the decision.
 #[must_use]
