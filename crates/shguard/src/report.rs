@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 use std::io::{self, BufRead, Write};
+use std::path::Path;
 
 use serde_json::Value;
 
@@ -83,6 +84,39 @@ fn tally_capped(mut log: impl BufRead, text: CommandText, cap: usize) -> io::Res
         bump(&mut tally.classes, class);
         if let (CommandText::Show, Some(command)) = (text, command) {
             bump(tally.commands.entry(class.to_owned()).or_default(), command);
+        }
+    }
+}
+
+/// Lists at most [`DEFAULT_LIMIT`] classes. Returns `false` if the log cannot
+/// be read or the report cannot be written, with the reason on `err`.
+#[must_use]
+pub fn write(path: &Path, text: CommandText, out: &mut impl Write, err: &mut impl Write) -> bool {
+    let counted = std::fs::File::open(path)
+        .map(io::BufReader::new)
+        .and_then(|log| tally(log, text));
+    let tally = match counted {
+        Ok(t) => t,
+        Err(e) => {
+            drop(writeln!(
+                err,
+                "shguard report: cannot read {}: {e}",
+                path.display()
+            ));
+            return false;
+        }
+    };
+    match tally
+        .write_to(DEFAULT_LIMIT, out)
+        .and_then(|()| out.flush())
+    {
+        Ok(()) => true,
+        Err(e) => {
+            drop(writeln!(
+                err,
+                "shguard report: cannot write the report: {e}"
+            ));
+            false
         }
     }
 }
