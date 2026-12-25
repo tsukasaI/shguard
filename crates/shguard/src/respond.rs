@@ -18,7 +18,7 @@ use shguard_kernel::relaxed::{RelaxedVerdict, decide_relaxed};
 use shguard_kernel::verdict::{Addr, Reason, UnknownKind, simple_at};
 use shguard_syntax::parse;
 
-use crate::catalog::{GuidanceText, Hint, LoadError, Loaded, RowOrigin};
+use crate::catalog::{Hint, LoadError, Loaded, RowOrigin};
 use crate::config::{AskOutcome, Settings};
 use crate::decision_class::DecisionClass;
 
@@ -238,7 +238,7 @@ fn judge(command: &str, choice: SandboxChoice, start: StartDir, settings: &Setti
         (Some(_) | None, SandboxChoice::OptedOut) | (None, SandboxChoice::Default) => None,
     };
     let Some(strict) = relaxed else {
-        return match decide(&loaded.catalog, &loaded.rules, start, script) {
+        return match decide(loaded.catalog(), loaded.rules(), start, script) {
             Verdict::Allow(a) => Judged::Allow(allow_kind(a.script(), loaded)),
             Verdict::Ask(script, reason) => {
                 Judged::Ask(reason_text(&reason, &script, loaded), reason_class(&reason))
@@ -248,7 +248,7 @@ fn judge(command: &str, choice: SandboxChoice, start: StartDir, settings: &Setti
             }
         };
     };
-    match decide_relaxed(&loaded.catalog, &loaded.rules, strict, start, script) {
+    match decide_relaxed(loaded.catalog(), loaded.rules(), strict, start, script) {
         RelaxedVerdict::Allow(a) => Judged::Allow(allow_kind(a.script(), loaded)),
         RelaxedVerdict::Relaxed(_) => Judged::Allow(AllowKind::Relaxed),
         RelaxedVerdict::Ask(script, reason) => {
@@ -272,10 +272,10 @@ fn allow_kind(script: &Script, loaded: &Loaded) -> AllowKind {
     for item in script.items() {
         let pipelines = iter::once(item.first()).chain(item.rest().iter().map(Link::rhs));
         for simple in pipelines.flat_map(Pipeline::cmds) {
-            if let SimpleClass::Covered { row } = classify_simple(&loaded.catalog, simple)
-                && let Some(origin) = loaded.row_origins.get(row)
+            if let SimpleClass::Covered { row } = classify_simple(loaded.catalog(), simple)
+                && let Some(origin) = loaded.row_origin(row)
             {
-                widest = widest.max(*origin);
+                widest = widest.max(origin);
             }
         }
     }
@@ -290,10 +290,9 @@ fn reason_text(reason: &Reason, script: &Script, loaded: &Loaded) -> String {
     let base = match reason {
         Reason::Unknown(kind, addr) => format!("{} ({})", unknown(*kind), addr_text(*addr)),
         Reason::Rule(id, addr) => {
-            let name = usize::try_from(id.0)
-                .ok()
-                .and_then(|i| loaded.rule_ids.get(i))
-                .map_or_else(|| format!("#{}", id.0), Clone::clone);
+            let name = loaded
+                .rule_id(*id)
+                .map_or_else(|| format!("#{}", id.0), str::to_owned);
             format!("rule `{name}` hit ({})", addr_text(*addr))
         }
     };
@@ -305,11 +304,8 @@ fn reason_text(reason: &Reason, script: &Script, loaded: &Loaded) -> String {
 
 fn guidance<'a>(reason: &Reason, script: &Script, loaded: &'a Loaded) -> Option<&'a str> {
     match reason {
-        Reason::Unknown(_, addr) => hint_for(script, *addr, &loaded.hints),
-        Reason::Rule(id, _) => usize::try_from(id.0)
-            .ok()
-            .and_then(|i| loaded.rule_reasons.get(i))
-            .and_then(|r| r.as_ref().map(GuidanceText::as_str)),
+        Reason::Unknown(_, addr) => hint_for(script, *addr, loaded.hints()),
+        Reason::Rule(id, _) => loaded.rule_reason(*id),
     }
 }
 
@@ -486,7 +482,7 @@ short = "a"
         let g = |cmd: &str| -> Option<String> {
             let script = parse(cmd.as_bytes()).ok()?;
             let l = &with.loaded;
-            match decide(&l.catalog, &l.rules, StartDir::Project, script) {
+            match decide(l.catalog(), l.rules(), StartDir::Project, script) {
                 Verdict::Allow(_) => None,
                 Verdict::Ask(sc, r) | Verdict::Block(sc, r) => {
                     guidance(&r, &sc, l).map(str::to_owned)

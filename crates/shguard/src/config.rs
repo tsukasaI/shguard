@@ -130,7 +130,7 @@ fn strict_heads(configured: Vec<Vec<u8>>, loaded: &Loaded) -> Option<StrictHeads
             .flat_map(|group| group.iter())
             .map(|h| h.to_vec()),
     );
-    for rule in &loaded.rules {
+    for rule in loaded.rules() {
         if rule.decision() == Decision::Block
             && let Some(first) = rule.key().first()
         {

@@ -1,5 +1,5 @@
 use shguard_kernel::catalog::Catalog;
-use shguard_kernel::rule::Rule;
+use shguard_kernel::rule::{Rule, RuleId};
 
 use super::dto::RuleDto;
 use super::guidance::{GuidanceText, Hint, build_hint};
@@ -10,19 +10,51 @@ use super::{Failed, LoadError, LoadWarning};
 
 #[derive(Debug)]
 pub struct Loaded {
-    pub catalog: Catalog,
-    /// The origin of each row of `catalog`, indexed by the row number that
-    /// `classify_simple` returns.
-    pub row_origins: Vec<RowOrigin>,
-    /// The rules, in load order.
-    pub rules: Vec<Rule>,
-    /// The TOML id of each rule, indexed by its `RuleId`.
-    pub rule_ids: Vec<String>,
-    /// The `reason` text of each rule, if it has one, indexed by its
-    /// `RuleId`.
-    pub rule_reasons: Vec<Option<GuidanceText>>,
-    /// Text for the reason of an Unknown command, by command key.
-    pub hints: Vec<Hint>,
+    catalog: Catalog,
+    row_origins: Vec<RowOrigin>,
+    rules: Vec<Rule>,
+    rule_ids: Vec<String>,
+    rule_reasons: Vec<Option<GuidanceText>>,
+    hints: Vec<Hint>,
+}
+
+impl Loaded {
+    #[must_use]
+    pub fn catalog(&self) -> &Catalog {
+        &self.catalog
+    }
+
+    /// In load order.
+    #[must_use]
+    pub fn rules(&self) -> &[Rule] {
+        &self.rules
+    }
+
+    /// `row` is the row number that `classify_simple` returns.
+    #[must_use]
+    pub fn row_origin(&self, row: usize) -> Option<RowOrigin> {
+        self.row_origins.get(row).copied()
+    }
+
+    /// The TOML id of the rule.
+    #[must_use]
+    pub fn rule_id(&self, id: RuleId) -> Option<&str> {
+        let index = usize::try_from(id.0).ok()?;
+        self.rule_ids.get(index).map(String::as_str)
+    }
+
+    /// `None` both for a rule without a `reason` and for an unknown id.
+    #[must_use]
+    pub fn rule_reason(&self, id: RuleId) -> Option<&str> {
+        let index = usize::try_from(id.0).ok()?;
+        let reason = self.rule_reasons.get(index)?.as_ref()?;
+        Some(reason.as_str())
+    }
+
+    #[must_use]
+    pub fn hints(&self) -> &[Hint] {
+        &self.hints
+    }
 }
 
 #[derive(Debug)]
