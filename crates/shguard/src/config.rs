@@ -40,7 +40,8 @@ pub enum Location {
     Nowhere,
     /// `$HOME/.config/shguard/config.toml`. A missing file is fine.
     Default(PathBuf),
-    /// `SHGUARD_CONFIG`. A missing file is a load error.
+    /// `SHGUARD_CONFIG`, or the `shguard check --config` argument, which may be
+    /// relative to the current directory. A missing file is a load error.
     Explicit(PathBuf),
     /// `SHGUARD_CONFIG` is not absolute: a load error, since the hook's
     /// working directory is not under the user's control.

@@ -2,6 +2,8 @@ use std::fmt;
 
 use thiserror::Error;
 
+pub const RELATIVE_PATH_MESSAGE: &str = "SHGUARD_CONFIG must be an absolute path";
+
 /// A finding that does not stop a catalog from loading. `shguard check`
 /// prints them; the hook never does. `file` and `row` are as in
 /// [`LoadError`].
@@ -196,6 +198,8 @@ pub enum LoadError {
     LegacyConfig { file: String },
     #[error("{file:?}: `decision_log` must be an absolute path")]
     DecisionLogNotAbsolute { file: String },
+    #[error("{file:?}: {}", RELATIVE_PATH_MESSAGE)]
+    ConfigPathNotAbsolute { file: String },
     #[error("{file:?}: `[sandbox] strict_heads` must name at least one head")]
     EmptySandboxHeads { file: String },
     /// A `[sandbox] strict_heads` entry is empty, starts with `-`, or has a
@@ -213,7 +217,7 @@ pub enum LoadError {
         /// Path of the file that could not be read.
         file: String,
         // not `source`: same reason as `Toml`'s `error` field (#1135)
-        /// The I/O error, or why the path was refused before reading.
+        /// The I/O error.
         error: std::io::Error,
     },
     /// A rule `id` is empty or only whitespace.

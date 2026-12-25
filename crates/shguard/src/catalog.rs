@@ -15,7 +15,7 @@ mod spelling;
 mod user_config;
 
 pub use embedded::EMBEDDED;
-pub use error::{Failed, LoadError, LoadWarning};
+pub use error::{Failed, LoadError, LoadWarning, RELATIVE_PATH_MESSAGE};
 pub use guidance::{GuidanceText, Hint, TEXT_CAP};
 pub use load::{Checked, Loaded, load};
 pub use row::RowOrigin;
