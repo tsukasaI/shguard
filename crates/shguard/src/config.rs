@@ -16,15 +16,15 @@ use crate::catalog::heads::NEVER_RELAXED_HEADS;
 use crate::catalog::load::load_files;
 use crate::catalog::source::{ParsedSource, parse_sources};
 use crate::catalog::{
-    Checked, EMBEDDED, Failed, LoadError, LoadWarning, Loaded, Origin, ParsedConfig, Source,
-    parse_config,
+    Checked, EMBEDDED, Failed, LoadError, LoadWarning, Loaded, LogPath, Origin, ParsedConfig,
+    Source, parse_config,
 };
 
 #[derive(Debug)]
 pub struct Settings {
     pub ask_outcome: AskOutcome,
     /// Where to append one JSON line per decision, if anywhere.
-    pub decision_log: Option<PathBuf>,
+    pub decision_log: Option<LogPath>,
     pub loaded: Loaded,
     /// What the loader found that does not stop the load. `shguard check`
     /// prints them; the hook never does.
@@ -268,11 +268,21 @@ mod tests {
                 text: "decision_log = \"/var/log/d.jsonl\"\n",
             }),
         );
-        assert!(matches!(ok, Ok(s) if s.decision_log == Some(PathBuf::from("/var/log/d.jsonl"))));
+        assert!(
+            matches!(ok, Ok(s) if s.decision_log == LogPath::absolute(PathBuf::from("/var/log/d.jsonl")))
+        );
         assert!(matches!(
             first_error("decision_log = \"d.jsonl\"\n"),
             LoadError::DecisionLogNotAbsolute { .. }
         ));
+    }
+
+    #[test]
+    fn a_log_path_is_absolute() {
+        assert_eq!(LogPath::absolute(PathBuf::from("d.jsonl")), None);
+        let path = PathBuf::from("/var/log/d.jsonl");
+        let log = LogPath::absolute(path.clone());
+        assert_eq!(log.as_ref().map(LogPath::as_path), Some(path.as_path()));
     }
 
     #[test]

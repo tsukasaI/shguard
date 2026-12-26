@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::catalog::LogPath;
 use crate::decision_class::DecisionClass;
 use crate::respond::{Response, WireDecision};
 
@@ -162,7 +163,7 @@ const LOG_WAIT: Duration = Duration::from_millis(500);
 /// or has another hard link; otherwise the I/O error of the open or write, or
 /// the error from spawning the writer thread.
 pub fn record(
-    path: &Path,
+    path: &LogPath,
     unix_secs: u64,
     command: Option<&str>,
     response: &Response,
@@ -171,7 +172,7 @@ pub fn record(
     let Some(line) = line(&entry(unix_secs, command, response, class)) else {
         return Ok(());
     };
-    let owned = path.to_path_buf();
+    let owned = path.as_path().to_path_buf();
     log_bounded(LOG_WAIT, move || append(&owned, &line))
 }
 

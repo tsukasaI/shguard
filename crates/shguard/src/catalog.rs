@@ -21,5 +21,5 @@ pub use guidance::{GuidanceText, Hint, TEXT_CAP, TextProblem};
 pub use load::{Checked, Loaded, load};
 pub use row::RowOrigin;
 pub use source::{Origin, Source};
-pub use user_config::AskOutcome;
+pub use user_config::{AskOutcome, LogPath};
 pub(crate) use user_config::{ParsedConfig, parse_config};
