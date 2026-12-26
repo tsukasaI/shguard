@@ -23,16 +23,13 @@ impl From<AskOutcomeDto> for AskOutcome {
     }
 }
 
-/// The settings of the user config other than its rows and rules.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConfigHead {
-    /// What an Ask becomes.
-    pub ask_outcome: AskOutcome,
-    /// Where to append one JSON line per decision, if anywhere.
-    pub decision_log: Option<PathBuf>,
+pub(crate) struct ConfigHead {
+    pub(crate) ask_outcome: AskOutcome,
+    pub(crate) decision_log: Option<PathBuf>,
     /// The `[sandbox] strict_heads`, ASCII lowercased, when the config has a
     /// `[sandbox]` table: the relaxed mode is on.
-    pub sandbox: Option<Vec<Vec<u8>>>,
+    pub(crate) sandbox: Option<Vec<Vec<u8>>>,
 }
 
 const LEGACY_KEYS: &[&str] = &[
@@ -46,14 +43,12 @@ const LEGACY_KEYS: &[&str] = &[
 ];
 
 #[derive(Debug)]
-pub struct ParsedConfig {
-    pub head: ConfigHead,
-    pub file: ParsedFile,
+pub(crate) struct ParsedConfig {
+    pub(crate) head: ConfigHead,
+    pub(crate) file: ParsedFile,
 }
 
-/// The rows and rules come back as a catalog file to be merged with the
-/// others.
-pub fn parse_config(name: &str, text: &str) -> Result<ParsedConfig, LoadError> {
+pub(crate) fn parse_config(name: &str, text: &str) -> Result<ParsedConfig, LoadError> {
     let c = match toml::from_str::<ConfigDto>(text) {
         Ok(c) => c,
         Err(source) if is_legacy(text) => {

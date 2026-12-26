@@ -12,18 +12,15 @@ use serde_json::Value;
 
 use crate::decision_class::DecisionClass;
 
-/// The class counted for a line with no `class` string.
-pub const UNCLASSIFIED: &str = "unclassified";
-/// The class counted for a line that is not a JSON object.
-pub const INVALID: &str = "invalid";
+const UNCLASSIFIED: &str = "unclassified";
+const INVALID: &str = "invalid";
 
 /// The longest line that is parsed: above the hook's 1 MiB input cap, so a
 /// line the hook wrote fits.
-pub const LINE_CAP: usize = 2 * 1024 * 1024;
+const LINE_CAP: usize = 2 * 1024 * 1024;
 
-/// How many classes the report lists unless told otherwise.
-pub const DEFAULT_LIMIT: usize = 20;
-pub const COMMANDS_PER_CLASS: usize = 5;
+const DEFAULT_LIMIT: usize = 20;
+const COMMANDS_PER_CLASS: usize = 5;
 
 /// Whether the report may print command text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,15 +31,14 @@ pub enum CommandText {
     Show,
 }
 
-/// Counts per class, and per command when command text was asked for.
 #[derive(Debug, Default)]
-pub struct Tally {
+struct Tally {
     classes: HashMap<String, u64>,
     commands: HashMap<String, HashMap<String, u64>>,
     total: u64,
 }
 
-pub fn tally(log: impl BufRead, text: CommandText) -> io::Result<Tally> {
+fn tally(log: impl BufRead, text: CommandText) -> io::Result<Tally> {
     tally_capped(log, text, LINE_CAP)
 }
 
@@ -88,8 +84,9 @@ fn tally_capped(mut log: impl BufRead, text: CommandText, cap: usize) -> io::Res
     }
 }
 
-/// Lists at most [`DEFAULT_LIMIT`] classes. Returns `false` if the log cannot
-/// be read or the report cannot be written, with the reason on `err`.
+/// Lists only the most frequent classes, up to a fixed limit. Returns `false`
+/// if the log cannot be read or the report cannot be written, with the reason
+/// on `err`.
 #[must_use]
 pub fn write(path: &Path, text: CommandText, out: &mut impl Write, err: &mut impl Write) -> bool {
     let counted = std::fs::File::open(path)
@@ -174,8 +171,7 @@ fn display_command(command: &str) -> String {
 }
 
 impl Tally {
-    /// Writes the report: at most `limit` classes, then the total.
-    pub fn write_to(&self, limit: usize, out: &mut impl Write) -> io::Result<()> {
+    fn write_to(&self, limit: usize, out: &mut impl Write) -> io::Result<()> {
         for Ranked { key: class, count } in ranked(&self.classes).into_iter().take(limit) {
             writeln!(out, "{count}\t{class}")?;
             if let Some(commands) = self.commands.get(class) {

@@ -4,7 +4,7 @@ use thiserror::Error;
 
 use super::guidance::TextProblem;
 
-pub const CONFIG_PATH_NOT_ABSOLUTE: &str = "SHGUARD_CONFIG must be an absolute path";
+pub(crate) const CONFIG_PATH_NOT_ABSOLUTE: &str = "SHGUARD_CONFIG must be an absolute path";
 
 /// A finding that does not stop a catalog from loading. `shguard check`
 /// prints them; the hook never does. `file` and `row` are as in

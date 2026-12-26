@@ -8,8 +8,7 @@ use serde_json::{Value, json};
 use crate::catalog::CONFIG_PATH_NOT_ABSOLUTE;
 use crate::config::Location;
 
-/// The config `shguard init` writes.
-pub const CONFIG_TEXT: &str = r#"# shguard config. See the README for the full schema.
+const CONFIG_TEXT: &str = r#"# shguard config. See the README for the full schema.
 
 # What an Ask becomes: "ask" lets Claude Code ask you, "deny" refuses it
 # (the default when this line is missing, for sessions nobody watches).
@@ -44,7 +43,7 @@ ask_outcome = "ask"
 /// `onFailure = "block"` makes a crash, a timeout or an exit status other
 /// than 0 and 2 refuse the call; without it Claude Code runs the tool.
 #[must_use]
-pub fn settings_snippet(exe: &str) -> Value {
+fn settings_snippet(exe: &str) -> Value {
     json!({
         "hooks": {
             "PreToolUse": [

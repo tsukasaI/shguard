@@ -46,7 +46,7 @@ pub(crate) fn parse_sources(
 /// A catalog file that parsed and matches the schema, but is not yet checked
 /// against the other files.
 #[derive(Debug)]
-pub struct ParsedFile(pub(super) FileDto);
+pub(crate) struct ParsedFile(pub(super) FileDto);
 
 fn parse_file(name: &str, text: &str) -> Result<ParsedFile, LoadError> {
     toml::from_str::<FileDto>(text)
