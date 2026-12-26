@@ -115,7 +115,7 @@ const CORPORA: &[&str] = &[
 
 fn both_modes() -> Vec<(String, Decision, Decision)> {
     let cfg = "[sandbox]\nstrict_heads = [\"git\", \"gh\", \"go\"]\n";
-    let s = match shguard::config::settings(
+    let s = match config::settings(
         shguard::catalog::EMBEDDED,
         Some(config::File {
             name: "c.toml",
@@ -183,7 +183,7 @@ fn rank(d: Decision) -> u8 {
 #[test]
 fn starting_away_from_the_project_never_lowers_a_decision_in_any_corpus() {
     let cfg = "[sandbox]\nstrict_heads = [\"git\", \"gh\", \"go\"]\n";
-    let s = match shguard::config::settings(
+    let s = match config::settings(
         shguard::catalog::EMBEDDED,
         Some(config::File {
             name: "c.toml",
