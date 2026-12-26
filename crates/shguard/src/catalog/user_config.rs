@@ -1,5 +1,4 @@
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::LoadError;
 use super::dto::{AskOutcomeDto, ConfigDto, FileDto, SandboxDto};
