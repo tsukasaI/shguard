@@ -17,8 +17,13 @@ pub(super) struct BuiltRules {
     pub(super) rule_reasons: Vec<Option<GuidanceText>>,
 }
 
+pub(super) struct FileRule {
+    pub(super) file: String,
+    pub(super) dto: RuleDto,
+}
+
 pub(super) fn build_rules(
-    rule_dtos: Vec<(String, RuleDto)>,
+    rule_dtos: Vec<FileRule>,
     entries: &[Entry],
     errs: &mut Vec<LoadError>,
 ) -> BuiltRules {
@@ -26,8 +31,8 @@ pub(super) fn build_rules(
     let mut rule_ids = Vec::new();
     let mut rule_reasons = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
-    for (index, (file_name, dto)) in rule_dtos.into_iter().enumerate() {
-        let file = file_name.as_str();
+    for (index, FileRule { file, dto }) in rule_dtos.into_iter().enumerate() {
+        let file = file.as_str();
         if dto.id.trim().is_empty() {
             errs.push(LoadError::EmptyRuleId {
                 file: file.to_owned(),

@@ -45,9 +45,15 @@ const LEGACY_KEYS: &[&str] = &[
     "decision_log_path",
 ];
 
+#[derive(Debug)]
+pub struct ParsedConfig {
+    pub head: ConfigHead,
+    pub file: ParsedFile,
+}
+
 /// The rows and rules come back as a catalog file to be merged with the
 /// others.
-pub fn parse_config(name: &str, text: &str) -> Result<(ConfigHead, ParsedFile), LoadError> {
+pub fn parse_config(name: &str, text: &str) -> Result<ParsedConfig, LoadError> {
     let c = match toml::from_str::<ConfigDto>(text) {
         Ok(c) => c,
         Err(source) if is_legacy(text) => {
@@ -72,18 +78,18 @@ pub fn parse_config(name: &str, text: &str) -> Result<(ConfigHead, ParsedFile), 
         other => other,
     };
     let sandbox = c.sandbox.map(|s| sandbox_heads(name, s)).transpose()?;
-    Ok((
-        ConfigHead {
+    Ok(ParsedConfig {
+        head: ConfigHead {
             ask_outcome: AskOutcome::from(c.ask_outcome),
             decision_log,
             sandbox,
         },
-        ParsedFile(FileDto {
+        file: ParsedFile(FileDto {
             row: c.row,
             rule: c.rule,
             hint: c.hint,
         }),
-    ))
+    })
 }
 
 /// An empty list is an error, not "off": a table that is present turns the

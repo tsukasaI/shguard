@@ -8,7 +8,7 @@ use shguard_kernel::catalog::{
 use super::dto::{DashDashDto, OptDto, OrderDto, PlusWordsDto, RoleDto, RowDto, ValueDto};
 use super::heads::{code_option_hit, code_options, is_inexpressible};
 use super::source::Origin;
-use super::spelling::{names_of, option_like, overlaps, seg_bytes, spelling};
+use super::spelling::{Names, names_of, option_like, overlaps, seg_bytes, spelling};
 use super::{LoadError, LoadWarning};
 
 /// Where a catalog row comes from. The variants are ordered by precedence: when
@@ -195,7 +195,7 @@ pub(super) fn build_row(
                 opt: hit.to_owned(),
             });
         }
-        let (s, l) = names_of(&name);
+        let Names { short: s, long: l } = names_of(&name);
         if let Some(s) = s {
             if shorts.contains(&s.byte()) {
                 errs.push(LoadError::DuplicateOpt {

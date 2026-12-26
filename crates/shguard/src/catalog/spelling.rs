@@ -13,17 +13,37 @@ pub(super) fn seg_bytes(key: &[String]) -> Vec<Vec<u8>> {
     key.iter().map(|s| s.as_bytes().to_vec()).collect()
 }
 
-pub(super) fn names_of(n: &OptName) -> (Option<ShortName>, Option<&LongName>) {
+pub(super) struct Names<'a> {
+    pub(super) short: Option<ShortName>,
+    pub(super) long: Option<&'a LongName>,
+}
+
+pub(super) fn names_of(n: &OptName) -> Names<'_> {
     match n {
-        OptName::Short(s) => (Some(*s), None),
-        OptName::Long(l) => (None, Some(l)),
-        OptName::Both(s, l) => (Some(*s), Some(l)),
+        OptName::Short(s) => Names {
+            short: Some(*s),
+            long: None,
+        },
+        OptName::Long(l) => Names {
+            short: None,
+            long: Some(l),
+        },
+        OptName::Both(s, l) => Names {
+            short: Some(*s),
+            long: Some(l),
+        },
     }
 }
 
 pub(super) fn overlaps(have: &OptName, want: &OptName) -> bool {
-    let (hs, hl) = names_of(have);
-    let (ws, wl) = names_of(want);
+    let Names {
+        short: hs,
+        long: hl,
+    } = names_of(have);
+    let Names {
+        short: ws,
+        long: wl,
+    } = names_of(want);
     let short = matches!((hs, ws), (Some(a), Some(b)) if a.byte() == b.byte());
     let long = matches!((hl, wl), (Some(a), Some(b)) if a.bytes() == b.bytes());
     short || long

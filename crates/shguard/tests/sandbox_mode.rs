@@ -5,7 +5,7 @@ use proptest::prelude::{Just, Strategy, prop_oneof};
 use proptest::test_runner::{Config, TestCaseError, TestRunner};
 use serde_json::{Value, json};
 use shguard::catalog::{EMBEDDED, LoadError};
-use shguard::config::{Settings, settings};
+use shguard::config::{self, Settings, settings};
 use shguard::hook::{parse_request, render};
 use shguard::respond::answer;
 use shguard_kernel::decide::StartDir;
@@ -19,7 +19,13 @@ fn at_root(_cwd: Option<&str>) -> StartDir {
 }
 
 fn load(text: &str) -> Settings {
-    match settings(EMBEDDED, Some(("c.toml", text))) {
+    match settings(
+        EMBEDDED,
+        Some(config::File {
+            name: "c.toml",
+            text,
+        }),
+    ) {
         Ok(s) => s,
         Err(e) => panic!("{e:?}"),
     }
@@ -368,7 +374,13 @@ fn a_relaxed_allow_has_its_own_class() {
 }
 
 fn first_error(text: &str) -> LoadError {
-    match settings(EMBEDDED, Some(("c.toml", text))) {
+    match settings(
+        EMBEDDED,
+        Some(config::File {
+            name: "c.toml",
+            text,
+        }),
+    ) {
         Ok(_) => panic!("`{text}` loads"),
         Err(mut e) => e.errors.remove(0),
     }

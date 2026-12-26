@@ -356,7 +356,7 @@ fn unknown(kind: UnknownKind) -> &'static str {
 mod tests {
     use super::*;
     use crate::catalog::{LoadError, Origin, Source};
-    use crate::config::settings;
+    use crate::config::{self, settings};
     use crate::hook::{INPUT_CAP, parse_request, render};
     use serde_json::Value;
 
@@ -397,7 +397,13 @@ short = "a"
             text: CATALOG,
         }];
         let cfg = format!("ask_outcome = \"{ask}\"\n");
-        match settings(&embedded, Some(("c.toml", &cfg))) {
+        match settings(
+            &embedded,
+            Some(config::File {
+                name: "c.toml",
+                text: &cfg,
+            }),
+        ) {
             Ok(s) => s,
             Err(e) => panic!("{e:?}"),
         }
@@ -435,7 +441,13 @@ short = "a"
         }];
         let rules =
             "[[rule]]\nid = \"ls-a\"\nkey = [\"ls\"]\nopts = [[\"-a\"]]\noutcome = \"ask\"\n";
-        let plain = match settings(&embedded, Some(("c.toml", rules))) {
+        let plain = match settings(
+            &embedded,
+            Some(config::File {
+                name: "c.toml",
+                text: rules,
+            }),
+        ) {
             Ok(s) => s,
             Err(e) => panic!("{e:?}"),
         };
@@ -445,7 +457,13 @@ short = "a"
              [[hint]]\nkey = [\"git\"]\ntext = \"git hint\"\n\
              [[hint]]\nkey = [\"git\", \"checkout\"]\ntext = \"use git switch\"\n"
         );
-        let with = match settings(&embedded, Some(("c.toml", &cfg))) {
+        let with = match settings(
+            &embedded,
+            Some(config::File {
+                name: "c.toml",
+                text: &cfg,
+            }),
+        ) {
             Ok(s) => s,
             Err(e) => panic!("{e:?}"),
         };
@@ -491,7 +509,13 @@ short = "a"
             name: "t.toml",
             text: CATALOG,
         }];
-        let s = match settings(&embedded, Some(("c.toml", cfg))) {
+        let s = match settings(
+            &embedded,
+            Some(config::File {
+                name: "c.toml",
+                text: cfg,
+            }),
+        ) {
             Ok(s) => s,
             Err(e) => panic!("{e:?}"),
         };
@@ -539,7 +563,13 @@ short = "a"
             name: "t.toml",
             text: CATALOG,
         }];
-        let s = match settings(&embedded, Some(("c.toml", cfg))) {
+        let s = match settings(
+            &embedded,
+            Some(config::File {
+                name: "c.toml",
+                text: cfg,
+            }),
+        ) {
             Ok(s) => s,
             Err(e) => panic!("{e:?}"),
         };

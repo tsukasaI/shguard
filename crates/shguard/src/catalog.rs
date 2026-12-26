@@ -20,4 +20,4 @@ pub use guidance::{GuidanceText, Hint, TEXT_CAP, TextProblem};
 pub use load::{Checked, Loaded, load};
 pub use row::RowOrigin;
 pub use source::{Origin, ParsedFile, Source};
-pub use user_config::{AskOutcome, ConfigHead, parse_config};
+pub use user_config::{AskOutcome, ConfigHead, ParsedConfig, parse_config};
