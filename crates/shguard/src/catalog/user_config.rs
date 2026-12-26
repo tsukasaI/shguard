@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::LoadError;
 use super::dto::{AskOutcomeDto, ConfigDto, FileDto, SandboxDto};
@@ -23,10 +23,27 @@ impl From<AskOutcomeDto> for AskOutcome {
     }
 }
 
+/// The path of the decision log; always absolute.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LogPath(PathBuf);
+
+impl LogPath {
+    /// `None` when `path` is relative.
+    #[must_use]
+    pub fn absolute(path: PathBuf) -> Option<LogPath> {
+        path.is_absolute().then_some(LogPath(path))
+    }
+
+    #[must_use]
+    pub fn as_path(&self) -> &Path {
+        &self.0
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ConfigHead {
     pub(crate) ask_outcome: AskOutcome,
-    pub(crate) decision_log: Option<PathBuf>,
+    pub(crate) decision_log: Option<LogPath>,
     /// The `[sandbox] strict_heads`, ASCII lowercased, when the config has a
     /// `[sandbox]` table: the relaxed mode is on.
     pub(crate) sandbox: Option<Vec<Vec<u8>>>,
@@ -64,14 +81,14 @@ pub(crate) fn parse_config(name: &str, text: &str) -> Result<ParsedConfig, LoadE
             });
         }
     };
-    let decision_log = match c.decision_log.map(PathBuf::from) {
-        Some(p) if !p.is_absolute() => {
-            return Err(LoadError::DecisionLogNotAbsolute {
+    let decision_log = c
+        .decision_log
+        .map(|raw| {
+            LogPath::absolute(PathBuf::from(raw)).ok_or_else(|| LoadError::DecisionLogNotAbsolute {
                 file: name.to_owned(),
-            });
-        }
-        other => other,
-    };
+            })
+        })
+        .transpose()?;
     let sandbox = c.sandbox.map(|s| sandbox_heads(name, s)).transpose()?;
     Ok(ParsedConfig {
         head: ConfigHead {

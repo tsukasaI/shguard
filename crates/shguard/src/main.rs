@@ -183,7 +183,7 @@ fn hook(location: Location, project: Option<&Path>) -> ExitCode {
                 drop(writeln!(
                     std::io::stderr().lock(),
                     "shguard: cannot write the decision log {}: {e}",
-                    path.display()
+                    path.as_path().display()
                 ));
             }
             ExitCode::SUCCESS
