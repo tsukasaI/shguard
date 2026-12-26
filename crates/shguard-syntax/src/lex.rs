@@ -90,6 +90,7 @@ pub(crate) enum Token {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[must_use]
 pub enum UnsupportedKind {
     #[error("input longer than 64 KiB")]
     InputTooLarge,
@@ -215,6 +216,7 @@ pub enum UnsupportedKind {
 /// first one it meets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("unsupported at byte {offset}: {kind}")]
+#[must_use]
 pub struct Unsupported {
     pub kind: UnsupportedKind,
     /// Byte index in the input where the construct starts. For a redirect it

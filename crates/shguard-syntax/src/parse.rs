@@ -7,8 +7,7 @@
 mod tests;
 
 use crate::lex::{
-    LexPart, LexRedir, LexWord, Lexeme, Op, Quoting, Token, Unsupported, UnsupportedKind, fail,
-    lex, starts_with_assignment,
+    self, LexPart, LexRedir, LexWord, Lexeme, Op, Quoting, Token, Unsupported, UnsupportedKind,
 };
 use shguard_kernel::ast::{
     AndOr, Connector, Link, Opaque, Part, Pipeline, Redir, Script, Simple, Word,
@@ -54,7 +53,7 @@ fn is_reserved(bytes: &[u8]) -> bool {
 /// Returns [`Unsupported`] with the byte offset of the offending token (the
 /// input length when the input ends too early).
 pub fn parse(input: &[u8]) -> Result<Script, Unsupported> {
-    let lexemes = lex(input)?;
+    let lexemes = lex::lex(input)?;
     Parser {
         lexemes: lexemes.into_iter().peekable(),
         eof: input.len(),
@@ -77,6 +76,17 @@ enum Sep {
     Newline,
 }
 
+struct Parsed<Node, End> {
+    node: Node,
+    ended_by: Option<End>,
+}
+
+#[derive(Clone, Copy)]
+struct OpAt {
+    op: Op,
+    offset: usize,
+}
+
 struct Parser {
     lexemes: std::iter::Peekable<std::vec::IntoIter<Lexeme>>,
     eof: usize,
@@ -96,7 +106,10 @@ impl Parser {
         let mut items = Vec::new();
         self.skip_newlines();
         while self.lexemes.peek().is_some() {
-            let (item, sep) = self.and_or()?;
+            let Parsed {
+                node: item,
+                ended_by: sep,
+            } = self.and_or()?;
             items.push(item);
             match sep {
                 None => break,
@@ -106,8 +119,11 @@ impl Parser {
         Ok(Script::new(items))
     }
 
-    fn and_or(&mut self) -> Result<(AndOr, Option<Sep>), Unsupported> {
-        let (first, mut after) = self.pipeline()?;
+    fn and_or(&mut self) -> Result<Parsed<AndOr, Sep>, Unsupported> {
+        let Parsed {
+            node: first,
+            ended_by: mut after,
+        } = self.pipeline()?;
         let mut rest = Vec::new();
         let sep = loop {
             let connector = match after {
@@ -118,21 +134,33 @@ impl Parser {
                 None => break None,
             };
             self.skip_newlines();
-            let (pipeline, next) = self.pipeline()?;
+            let Parsed {
+                node: pipeline,
+                ended_by: next,
+            } = self.pipeline()?;
             rest.push(Link::new(connector, pipeline));
             after = next;
         };
-        Ok((AndOr::new(first, rest), sep))
+        Ok(Parsed {
+            node: AndOr::new(first, rest),
+            ended_by: sep,
+        })
     }
 
-    fn pipeline(&mut self) -> Result<(Pipeline, Option<AfterPipeline>), Unsupported> {
-        let (first, mut end) = self.simple()?;
+    fn pipeline(&mut self) -> Result<Parsed<Pipeline, AfterPipeline>, Unsupported> {
+        let Parsed {
+            node: first,
+            ended_by: mut end,
+        } = self.simple()?;
         let mut rest = Vec::new();
         let after = loop {
             match end {
                 Some(Op::Pipe) => {
                     self.skip_newlines();
-                    let (simple, next) = self.simple()?;
+                    let Parsed {
+                        node: simple,
+                        ended_by: next,
+                    } = self.simple()?;
                     rest.push(simple);
                     end = next;
                 }
@@ -143,21 +171,24 @@ impl Parser {
                 None => break None,
             }
         };
-        Ok((Pipeline::with_first(first, rest), after))
+        Ok(Parsed {
+            node: Pipeline::with_first(first, rest),
+            ended_by: after,
+        })
     }
 
-    fn simple(&mut self) -> Result<(Simple, Option<Op>), Unsupported> {
+    fn simple(&mut self) -> Result<Parsed<Simple, Op>, Unsupported> {
         let eof = self.eof;
         let start = self.lexemes.peek().map_or(eof, |lexeme| lexeme.offset);
         let mut first: Option<Word> = None;
         let mut rest = Vec::new();
         let mut redirs = Vec::new();
-        let mut end: Option<(Op, usize)> = None;
+        let mut end: Option<OpAt> = None;
         for Lexeme { offset, token, .. } in self.lexemes.by_ref() {
             match token {
                 Token::Word(lex_word) => {
                     if self.words >= MAX_WORDS {
-                        return Err(fail(UnsupportedKind::TooManyWords, offset));
+                        return Err(lex::fail(UnsupportedKind::TooManyWords, offset));
                     }
                     self.words += 1;
                     if first.is_none() {
@@ -169,31 +200,35 @@ impl Parser {
                 }
                 Token::Redir(redir) => redirs.push(convert_redir(redir)),
                 Token::Op(op) => {
-                    end = Some((op, offset));
+                    end = Some(OpAt { op, offset });
                     break;
                 }
             }
         }
         match first {
-            Some(first) => Ok((
-                Simple::with_first(first, rest, redirs),
-                end.map(|(op, _)| op),
-            )),
+            Some(first) => Ok(Parsed {
+                node: Simple::with_first(first, rest, redirs),
+                ended_by: end.map(|at| at.op),
+            }),
             None if redirs.is_empty() => Err(missing_command(end, eof)),
-            None => Err(fail(UnsupportedKind::RedirectOnly, start)),
+            None => Err(lex::fail(UnsupportedKind::RedirectOnly, start)),
         }
     }
 }
 
 /// A `Newline` cannot reach this function, because every caller skips
 /// newlines first.
-fn missing_command(end: Option<(Op, usize)>, eof: usize) -> Unsupported {
+fn missing_command(end: Option<OpAt>, eof: usize) -> Unsupported {
     match end {
-        Some((Op::Semi, offset)) => fail(UnsupportedKind::LeadingSeparator, offset),
-        Some((Op::Newline | Op::Pipe | Op::AndIf | Op::OrIf, offset)) => {
-            fail(UnsupportedKind::MissingCommand, offset)
-        }
-        None => fail(UnsupportedKind::MissingCommand, eof),
+        Some(OpAt {
+            op: Op::Semi,
+            offset,
+        }) => lex::fail(UnsupportedKind::LeadingSeparator, offset),
+        Some(OpAt {
+            op: Op::Newline | Op::Pipe | Op::AndIf | Op::OrIf,
+            offset,
+        }) => lex::fail(UnsupportedKind::MissingCommand, offset),
+        None => lex::fail(UnsupportedKind::MissingCommand, eof),
     }
 }
 
@@ -206,10 +241,10 @@ fn check_command_name(word: &LexWord, offset: usize) -> Result<(), Unsupported> 
             bytes,
             quoting: Quoting::Unquoted,
         } => {
-            if starts_with_assignment(bytes) {
-                Err(fail(UnsupportedKind::Assignment, offset))
+            if lex::starts_with_assignment(bytes) {
+                Err(lex::fail(UnsupportedKind::Assignment, offset))
             } else if word.rest().is_empty() && is_reserved(bytes) {
-                Err(fail(UnsupportedKind::ReservedWord, offset))
+                Err(lex::fail(UnsupportedKind::ReservedWord, offset))
             } else {
                 Ok(())
             }
