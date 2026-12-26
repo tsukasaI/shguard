@@ -84,8 +84,9 @@ fn tally_capped(mut log: impl BufRead, text: CommandText, cap: usize) -> io::Res
     }
 }
 
-/// Lists at most 20 classes. Returns `false` if the log cannot be read or the
-/// report cannot be written, with the reason on `err`.
+/// Lists only the most frequent classes, up to a fixed limit. Returns `false`
+/// if the log cannot be read or the report cannot be written, with the reason
+/// on `err`.
 #[must_use]
 pub fn write(path: &Path, text: CommandText, out: &mut impl Write, err: &mut impl Write) -> bool {
     let counted = std::fs::File::open(path)

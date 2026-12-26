@@ -43,8 +43,6 @@ fn line(entry: &Value) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// Appends `line` to the log at `path`; the directory must already exist. A
-/// file left readable by others is made private first.
 fn append(path: &Path, line: &[u8]) -> io::Result<()> {
     let refuse = |why: &str| io::Error::new(io::ErrorKind::InvalidInput, why.to_owned());
     if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
@@ -151,6 +149,9 @@ where
 
 const LOG_WAIT: Duration = Duration::from_millis(500);
 
+/// The directory of `path` must already exist. On Unix, a log file that group
+/// or others can access is set to mode `0600` before the write.
+///
 /// Waits only briefly for the write. After `TimedOut` the write may still
 /// complete, so call this only in a process that exits soon after.
 ///
