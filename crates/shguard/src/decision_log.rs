@@ -17,9 +17,8 @@ use serde_json::{Value, json};
 use crate::decision_class::DecisionClass;
 use crate::respond::{Response, WireDecision};
 
-/// The log line for one answer with the stable `class` name of the decision.
 #[must_use]
-pub fn entry(
+pub(crate) fn entry(
     unix_secs: u64,
     command: Option<&str>,
     response: &Response,
@@ -38,7 +37,7 @@ pub fn entry(
 /// The bytes of one log line, newline-terminated. Serializing a [`Value`]
 /// cannot fail; if it somehow did, the line is dropped.
 #[must_use]
-pub fn line(entry: &Value) -> Option<Vec<u8>> {
+fn line(entry: &Value) -> Option<Vec<u8>> {
     let mut bytes = serde_json::to_vec(entry).ok()?;
     bytes.push(b'\n');
     Some(bytes)
@@ -46,13 +45,7 @@ pub fn line(entry: &Value) -> Option<Vec<u8>> {
 
 /// Appends `line` to the log at `path`; the directory must already exist. A
 /// file left readable by others is made private first.
-///
-/// # Errors
-///
-/// `InvalidInput` when the path is a symlink, is not a regular file, changed
-/// while it was opened, or has another hard link; otherwise the I/O error of
-/// the open or write.
-pub fn append(path: &Path, line: &[u8]) -> io::Result<()> {
+fn append(path: &Path, line: &[u8]) -> io::Result<()> {
     let refuse = |why: &str| io::Error::new(io::ErrorKind::InvalidInput, why.to_owned());
     if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(refuse("the path is a symlink"));
@@ -136,15 +129,7 @@ fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
 /// blocks (a hung network mount; off unix, a FIFO with no reader) would
 /// otherwise keep the hook from exiting until Claude Code's timeout, which
 /// discards the answer already written.
-///
-/// The helper thread is detached: after `TimedOut`, `write` may still run to
-/// completion. Use only in a process that exits soon after.
-///
-/// # Errors
-///
-/// `TimedOut` when `write` has not finished within `wait`; otherwise
-/// `write`'s own result, or the error from spawning the thread.
-pub fn log_bounded<W>(wait: Duration, write: W) -> io::Result<()>
+fn log_bounded<W>(wait: Duration, write: W) -> io::Result<()>
 where
     W: FnOnce() -> io::Result<()> + Send + 'static,
 {
@@ -167,12 +152,14 @@ where
 const LOG_WAIT: Duration = Duration::from_millis(500);
 
 /// Waits only briefly for the write. After `TimedOut` the write may still
-/// complete, so call this only in a process that exits soon after, as
-/// [`log_bounded`] says.
+/// complete, so call this only in a process that exits soon after.
 ///
 /// # Errors
 ///
-/// Those of [`log_bounded`] and [`append`].
+/// `TimedOut` when the write takes longer than the wait; `InvalidInput` when
+/// the path is a symlink, is not a regular file, changed while it was opened,
+/// or has another hard link; otherwise the I/O error of the open or write, or
+/// the error from spawning the writer thread.
 pub fn record(
     path: &Path,
     unix_secs: u64,

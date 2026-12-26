@@ -15,9 +15,11 @@ mod spelling;
 mod user_config;
 
 pub use embedded::EMBEDDED;
-pub use error::{CONFIG_PATH_NOT_ABSOLUTE, Failed, LoadError, LoadWarning};
+pub(crate) use error::CONFIG_PATH_NOT_ABSOLUTE;
+pub use error::{Failed, LoadError, LoadWarning};
 pub use guidance::{GuidanceText, Hint, TEXT_CAP, TextProblem};
 pub use load::{Checked, Loaded, load};
 pub use row::RowOrigin;
-pub use source::{Origin, ParsedFile, Source};
-pub use user_config::{AskOutcome, ConfigHead, ParsedConfig, parse_config};
+pub use source::{Origin, Source};
+pub use user_config::AskOutcome;
+pub(crate) use user_config::{ParsedConfig, parse_config};
