@@ -373,6 +373,58 @@ fn a_relaxed_allow_has_its_own_class() {
     assert_eq!(class("ghq get x"), Some("unknown:no_row"));
 }
 
+fn elsewhere(_cwd: Option<&str>) -> StartDir {
+    StartDir::Elsewhere
+}
+
+fn word_from(s: &Settings, cmd: &str, start_of: fn(Option<&str>) -> StartDir) -> String {
+    let answered = answer(parse_request(&input(cmd, None)), Ok(s), start_of);
+    wire_word(&render(answered.response()), cmd)
+}
+
+#[test]
+fn a_relative_path_beside_a_relaxed_command_asks_away_from_the_project_root() {
+    let relaxed = load(SANDBOX);
+    let beside = "pnpm i ; cat rel.txt";
+    assert_eq!(word_from(&relaxed, beside, elsewhere), "ask");
+    assert_eq!(word_from(&relaxed, beside, at_root), "allow");
+    assert_eq!(
+        word_from(&relaxed, "pnpm i ; cat /etc/hosts", elsewhere),
+        "allow"
+    );
+}
+
+#[test]
+fn a_pipe_into_ask_rule_asks_only_for_the_command_a_pipe_feeds() {
+    let relaxed = load(&format!(
+        "{SANDBOX}[[rule]]\nid = \"piped-cat\"\nscope = \"pipe_into\"\nkey = [\"cat\"]\noutcome = \"ask\"\n"
+    ));
+    assert_eq!(word(&relaxed, "pnpm run x | cat f", None), "ask");
+    assert_eq!(
+        word(&relaxed, "pnpm run x | pnpm run y | cat f", None),
+        "ask"
+    );
+    assert_eq!(word(&relaxed, "cat f | pnpm i", None), "allow");
+    assert_eq!(word(&relaxed, "pnpm run x && cat f", None), "allow");
+}
+
+#[test]
+fn a_relative_path_after_a_user_row_that_changes_directory_asks() {
+    let relaxed = load(&format!(
+        "{SANDBOX}[[row]]\nkey = [\"jump\"]\nsource = \"https://example.com\"\n\
+         order = \"strict\"\ndashdash = \"ends\"\npositionals = [\"path\"]\nchanges_cwd = true\n"
+    ));
+    assert_eq!(
+        word(&relaxed, "jump /x && pnpm i && cat rel.txt", None),
+        "ask"
+    );
+    assert_eq!(
+        word(&relaxed, "jump /x && pnpm i && cat /etc/hosts", None),
+        "allow"
+    );
+    assert_eq!(word(&relaxed, "pnpm i && cat rel.txt", None), "allow");
+}
+
 fn first_error(text: &str) -> LoadError {
     match settings(
         EMBEDDED,
