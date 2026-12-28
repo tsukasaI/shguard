@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The bare `git` row lists `--version`, so `git --version` is Allow, and so
+  are `git --version --version` and `git --version --`. `-v`, `git version`,
+  `--build-options` and a subcommand after `--version` stay Ask.
+
 ## 0.16.0 - 2026-12-17
 
 ### Changed

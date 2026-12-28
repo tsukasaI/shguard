@@ -8,7 +8,7 @@
 # assumption P3, not something a row can check.
 
 
-# The parent row. It lists no option on purpose: a global option (`-C`,
+# The parent row. It lists only `--version`, on purpose: a global option (`-C`,
 # `-c`, `--git-dir`, `--work-tree`, `--no-pager`, `--exec-path`) changes the
 # directory, the config or the program run, so `git -C /x status` is Unknown
 # and asked. `cwd_sensitive` asks `cd /x && git status` the same way: git
@@ -26,6 +26,8 @@ cwd_sensitive = true
 order = "strict"
 dashdash = "ends"
 positionals = []
+[[row.opt]]
+long = "version"
 
 # Left out: --output (writes a file), --ext-diff and --textconv (run
 # configured programs), --show-signature (runs gpg; the `%G?`-style format

@@ -456,6 +456,32 @@ fn p2_audit_git_rows_issue_1253() {
         ),
         (
             &[
+                "git add",
+                "git blame",
+                "git branch",
+                "git commit",
+                "git diff",
+                "git fetch",
+                "git log",
+                "git ls-files",
+                "git push",
+                "git remote",
+                "git remote prune",
+                "git rev-parse",
+                "git show",
+                "git stash",
+                "git stash apply",
+                "git stash list",
+                "git stash pop",
+                "git stash show",
+                "git status",
+                "git switch",
+            ],
+            &["{c} --version"],
+            Decision::Ask,
+        ),
+        (
+            &[
                 "git",
                 "git add",
                 "git blame",
@@ -570,7 +596,6 @@ fn p2_audit_git_rows_issue_1253() {
                 "{c} --upload-p=x",
                 "{c} --upload-pack=x",
                 "{c} --use-mailmap",
-                "{c} --version",
                 "{c} --walk-reflogs",
                 "{c} --work-tree=/x",
                 "{c} --ws-error-highlight=all",
@@ -3401,7 +3426,6 @@ fn p2_audit_git_rows_issue_1253() {
                 "git --noglob-pathspecs add .",
                 "git --paginate log",
                 "git --super-prefix=x status",
-                "git --version",
                 "git --work-tree . status",
                 "git --work-tree=. status",
                 "git -C /x log",
@@ -4651,5 +4675,44 @@ fn p2_audit_git_rows_issue_1253() {
         wrong.is_empty(),
         "unexpected decisions:\n{}",
         wrong.join("\n")
+    );
+}
+
+#[test]
+fn bare_git_takes_the_version_flag_only() {
+    assert_all(
+        &[
+            "git --version",
+            "git --version --version",
+            "git --version --",
+            "git --version && git status",
+            "git --version | cat",
+        ],
+        Decision::Allow,
+    );
+    assert_all(
+        &[
+            "git --version --build-options",
+            "git --version status",
+            "git --version log -p",
+            "git --version -- x",
+            "git --versio",
+            "git --ver",
+            "git --version=1",
+            "git --version=",
+            "git --VERSION",
+            "git --no-version",
+            "git -v",
+            "git -v status",
+            "git status --version",
+            "git log --version",
+            "git -c core.pager=x --version",
+            "git --no-pager --version",
+            "git -C /tmp --version",
+            "git --exec-path=/x --version",
+            "git -- --version",
+            "cd /tmp && git --version",
+        ],
+        Decision::Ask,
     );
 }
