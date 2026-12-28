@@ -57,7 +57,7 @@ pub(super) fn build_rules(
             Err(_) => {
                 errs.push(LoadError::TooManyRules {
                     file: file.to_owned(),
-                    rule: dto.id.clone(),
+                    rule: dto.id,
                 });
                 continue;
             }
