@@ -10913,6 +10913,12 @@ fn a_malformed_row_or_text_is_a_bad_toml_error() {
 }
 
 #[test]
+fn a_two_byte_dot_name_is_not_a_parent_directory() {
+    common::assert_allow(&["cat x", "cat .x", "cat .a/b"]);
+    assert_not_allow(&["cat ..", "cat ../x"]);
+}
+
+#[test]
 #[should_panic(expected = "with no command in this test")]
 fn an_uncovered_embedded_row_fails() {
     common::assert_rows_covered("embedded:core.toml", &["cd"], &[]);

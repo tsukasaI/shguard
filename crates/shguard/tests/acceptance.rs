@@ -10,6 +10,7 @@ mod common;
 use common::embedded;
 use shguard::catalog::Loaded;
 use shguard::config;
+use shguard_kernel::ast::{Part, Word};
 use shguard_kernel::decide::StartDir;
 use shguard_kernel::decision::Decision;
 
@@ -170,6 +171,42 @@ fn the_sandbox_mode_changes_no_block_and_drops_no_allow_in_any_corpus() {
             assert_eq!(*relaxed, Decision::Allow, "`{cmd}`");
         }
     }
+}
+
+#[test]
+fn a_tilde_starts_its_word_in_every_parsed_corpus_command() {
+    let mut parsed = 0_usize;
+    let mut with_inner_tilde = 0_usize;
+    for corpus in CORPORA {
+        for cmd in commands(corpus) {
+            if let Ok(script) = shguard_syntax::parse(cmd.as_bytes()) {
+                assert!(common::tildes_only_lead_words(&script), "`{cmd}`");
+                parsed += 1;
+                if common::words(&script).any(has_inner_tilde_byte) {
+                    with_inner_tilde += 1;
+                }
+            }
+        }
+    }
+    assert!(parsed > 0);
+    assert!(with_inner_tilde > 0);
+}
+
+fn has_inner_tilde_byte(word: &Word) -> bool {
+    let mut after_other_bytes = false;
+    for part in word.parts() {
+        match part {
+            Part::Lit(bytes) => {
+                let skipped = usize::from(!after_other_bytes);
+                if bytes.iter().skip(skipped).any(|b| *b == b'~') {
+                    return true;
+                }
+                after_other_bytes |= !bytes.is_empty();
+            }
+            Part::Opaque(_) => after_other_bytes = true,
+        }
+    }
+    false
 }
 
 fn rank(d: Decision) -> u8 {

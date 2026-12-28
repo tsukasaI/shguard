@@ -1211,6 +1211,32 @@ fn under_target_decisions() {
 }
 
 #[test]
+fn a_home_under_target_covers_the_bare_tilde() {
+    let rm = row("\"rm\"", "rest = \"path\"");
+    let l = loaded(&format!(
+        "{rm}{}",
+        rule("targets = [{ pat = \"~/\", kind = \"under\" }]")
+    ));
+    for cmd in ["rm -- ~", "rm -- ~/x"] {
+        assert_eq!(decide(&l, cmd), Decision::Block, "{cmd}");
+    }
+    for cmd in ["rm -- x", "rm -- /x"] {
+        assert_eq!(decide(&l, cmd), Decision::Allow, "{cmd}");
+    }
+}
+
+#[test]
+fn a_contains_target_sees_the_bytes_before_an_expansion() {
+    let rm = row("\"rm\"", "rest = \"path\"");
+    let l = loaded(&format!(
+        "{rm}{}",
+        rule("targets = [{ pat = \"/\", kind = \"contains\" }]")
+    ));
+    assert_eq!(decide(&l, "rm x/\"$V\""), Decision::Block);
+    assert_eq!(decide(&l, "rm x\"$V\""), Decision::Ask);
+}
+
+#[test]
 fn all_errors_are_collected() {
     let t = format!("{}{}", row("\"git\", \"status\"", ""), rule(""));
     assert!(errors(&t).len() >= 2);

@@ -3,6 +3,7 @@ use std::process::{Command, Output, Stdio};
 
 use serde_json::Value;
 use shguard::catalog::{EMBEDDED, Loaded, load};
+use shguard_kernel::ast::{Link, Opaque, Part, Pipeline, Script, Simple, Word};
 use shguard_kernel::decide::StartDir;
 use shguard_kernel::decision::Decision;
 
@@ -18,6 +19,24 @@ pub fn decide(l: &Loaded, cmd: &str) -> Decision {
         panic!("`{cmd}` is outside the subset");
     };
     shguard_kernel::decide::decide(l.catalog(), l.rules(), StartDir::Project, script).decision()
+}
+
+pub fn words(script: &Script) -> impl Iterator<Item = &Word> {
+    script
+        .items()
+        .iter()
+        .flat_map(|item| std::iter::once(item.first()).chain(item.rest().iter().map(Link::rhs)))
+        .flat_map(Pipeline::cmds)
+        .flat_map(Simple::words)
+}
+
+pub fn tildes_only_lead_words(script: &Script) -> bool {
+    words(script).all(|w| {
+        w.parts()
+            .iter()
+            .skip(1)
+            .all(|p| *p != Part::Opaque(Opaque::Tilde))
+    })
 }
 
 pub fn assert_all(cmds: &[&str], want: Decision) {
