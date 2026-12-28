@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The reason for an Unknown `grep`, `rg`, `head` or `tail` command now says
+  the accepted spelling (the pattern with `-e`, the count as `-n <count>`).
+  No decision changes.
+
 ## 0.16.0 - 2026-12-17
 
 ### Changed

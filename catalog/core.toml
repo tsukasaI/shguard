@@ -1003,6 +1003,22 @@ long = "version"
 key = ["find"]
 text = "find has no row: its options (-exec, -delete) are outside the grammar; fd and rg --files list files"
 
+[[hint]]
+key = ["grep"]
+text = "grep's first operand is read as a path, so pass the pattern with -e; put every option before the operands"
+
+[[hint]]
+key = ["rg"]
+text = "rg's first operand is read as a path, so pass the pattern with -e"
+
+[[hint]]
+key = ["head"]
+text = "put options before the files; write -<count> as -n <count> and a byte count as -c <count>"
+
+[[hint]]
+key = ["tail"]
+text = "put options before the files; write -<count> as -n <count>, +<count> as -n +<count> (from that line on), and a byte count as -c <count>"
+
 # Deleting a top-level directory recursively. The data directories (/Users,
 # /home, /var, /opt, /private, /Library, /Applications) match only themselves,
 # so `rm -r /var/tmp/x` is an Ask (absolute path), not a Block. A `~` word
