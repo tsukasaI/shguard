@@ -10,6 +10,12 @@
   `runs_code` row keyed `["git", "--version"]` loaded on 0.16.0 and now fails
   to load, so the hook denies every Bash call until the row is removed.
 
+### Changed
+
+- The reason for an Unknown `grep`, `rg`, `head` or `tail` command now says
+  the accepted spelling (the pattern with `-e`, the count as `-n <count>`).
+  No decision changes.
+
 ## 0.16.0 - 2026-12-17
 
 ### Changed
