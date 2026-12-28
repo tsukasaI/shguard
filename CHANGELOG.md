@@ -10,6 +10,13 @@
   bare `gh release` is Allow too. Every other `gh release` subcommand, and the
   `ls` alias, stays Ask.
 
+### Changed
+
+- The embedded catalog now has rows keyed `gh release` and
+  `gh release list`. A user config with its own row under one of those keys
+  fails to load (duplicate key, every Bash call is denied) until that row is
+  removed.
+
 ## 0.16.0 - 2026-12-17
 
 ### Changed

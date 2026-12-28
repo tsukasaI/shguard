@@ -2417,6 +2417,10 @@ fn p2_audit_gh_release_list_row() {
         "gh release list --json name -t x",
         "gh release list --",
         "gh release list; cd /tmp",
+        "gh release list --limit -R",
+        "gh release list --json -R",
+        "gh release list --json name -t -R",
+        "gh release --",
     ];
     let ask: &[&str] = &[
         "gh release list --limit",
@@ -2469,6 +2473,13 @@ fn p2_audit_gh_release_list_row() {
         "cd /tmp && gh release",
         "cd /tmp && gh release list",
         "command gh release list",
+        "gh release list -L -R a/b",
+        "gh release list -t -R a/b",
+        "gh release list -O -q env",
+        "gh release list --repo",
+        "gh release new v1",
+        "gh release list ''",
+        "export GH_REPO=a/b; gh release list",
     ];
     let block: &[&str] = &[
         "gh release list --jq .",
@@ -2488,6 +2499,8 @@ fn p2_audit_gh_release_list_row() {
         "gh release list --json name -t= -R a/b",
         "gh release list -L= -R a/b",
         "gh release list -O= -R a/b",
+        "gh release list -R=a/b",
+        "gh release list --repo=",
     ];
     for (cmds, want) in [
         (allow, Decision::Allow),
