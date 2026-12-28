@@ -1013,11 +1013,11 @@ text = "rg's first operand is read as a path, so pass the pattern with -e"
 
 [[hint]]
 key = ["head"]
-text = "write the count as -n <count>; the -<count> form is not listed"
+text = "put options before the files; write -<count> as -n <count> and a byte count as -c <count>"
 
 [[hint]]
 key = ["tail"]
-text = "write the count as -n <count>; the -<count> and +<count> forms are not listed"
+text = "put options before the files; write -<count> as -n <count>, +<count> as -n +<count> (from that line on), and a byte count as -c <count>"
 
 # Deleting a top-level directory recursively. The data directories (/Users,
 # /home, /var, /opt, /private, /Library, /Applications) match only themselves,

@@ -839,7 +839,10 @@ fn a_non_ascii_search_pattern_is_asked_unless_given_with_e() {
 #[test]
 fn a_grep_option_after_an_operand_is_asked() {
     assert_all(&["grep -n x -B3 README.md"], Decision::Ask);
-    assert_all(&["grep -n -B3 -e x README.md"], Decision::Allow);
+    assert_all(
+        &["grep -n -B3 -e x README.md", "grep -n -B3 x README.md"],
+        Decision::Allow,
+    );
 }
 
 #[test]
