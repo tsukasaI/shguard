@@ -9,12 +9,21 @@
   `--build-options` and a subcommand after `--version` stay Ask. A user
   `runs_code` row keyed `["git", "--version"]` loaded on 0.16.0 and now fails
   to load, so the hook denies every Bash call until the row is removed.
+- `gh release list` has a row, so it is Allow with `-L`, `-O`, `--json`,
+  `-t/--template`, `--exclude-drafts` and `--exclude-pre-releases`; `-R` and
+  `--jq` are Block as on the other `gh` rows. The row needs its parent, so
+  bare `gh release` is Allow too. Every other `gh release` subcommand, and the
+  `ls` alias, stays Ask.
 
 ### Changed
 
 - The reason for an Unknown `grep`, `rg`, `head` or `tail` command now says
   the accepted spelling (the pattern with `-e`, the count as `-n <count>`).
   No decision changes.
+- The embedded catalog now has rows keyed `gh release` and
+  `gh release list`. A user config with its own row under one of those keys
+  fails to load (duplicate key, every Bash call is denied) until that row is
+  removed.
 
 ## 0.16.0 - 2026-12-17
 
