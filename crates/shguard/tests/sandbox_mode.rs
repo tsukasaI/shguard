@@ -399,9 +399,30 @@ fn a_pipe_into_ask_rule_asks_only_for_the_command_a_pipe_feeds() {
     let relaxed = load(&format!(
         "{SANDBOX}[[rule]]\nid = \"piped-cat\"\nscope = \"pipe_into\"\nkey = [\"cat\"]\noutcome = \"ask\"\n"
     ));
-    assert_eq!(word(&relaxed, "pnpm run x | cat", None), "ask");
+    assert_eq!(word(&relaxed, "pnpm run x | cat f", None), "ask");
+    assert_eq!(
+        word(&relaxed, "pnpm run x | pnpm run y | cat f", None),
+        "ask"
+    );
     assert_eq!(word(&relaxed, "cat f | pnpm i", None), "allow");
     assert_eq!(word(&relaxed, "pnpm run x && cat f", None), "allow");
+}
+
+#[test]
+fn a_relative_path_after_a_user_row_that_changes_directory_asks() {
+    let relaxed = load(&format!(
+        "{SANDBOX}[[row]]\nkey = [\"jump\"]\nsource = \"https://example.com\"\n\
+         order = \"strict\"\ndashdash = \"ends\"\npositionals = [\"path\"]\nchanges_cwd = true\n"
+    ));
+    assert_eq!(
+        word(&relaxed, "jump /x && pnpm i && cat rel.txt", None),
+        "ask"
+    );
+    assert_eq!(
+        word(&relaxed, "jump /x && pnpm i && cat /etc/hosts", None),
+        "allow"
+    );
+    assert_eq!(word(&relaxed, "pnpm i && cat rel.txt", None), "allow");
 }
 
 fn first_error(text: &str) -> LoadError {
