@@ -43,6 +43,13 @@ order = "permute"
 dashdash = "ends"
 
 [[row]]
+key = ["gh", "release"]
+source = "https://cli.github.com/manual/gh_release"
+cwd_sensitive = true
+order = "permute"
+dashdash = "ends"
+
+[[row]]
 key = ["gh", "pr", "view"]
 source = "https://cli.github.com/manual/gh_pr_view"
 cwd_sensitive = true
@@ -201,6 +208,23 @@ opt = [
   { short = "s", long = "status", value = { takes = "inert" } },
   { short = "u", long = "user", value = { takes = "inert" } },
   { short = "w", long = "workflow", value = { takes = "inert" } },
+  { long = "json", value = { takes = "inert" } },
+  { short = "q", long = "jq", value = { takes = "inert" } },
+  { short = "t", long = "template", value = { takes = "inert" } },
+  { short = "R", long = "repo", value = { takes = "inert" } },
+]
+
+[[row]]
+key = ["gh", "release", "list"]
+source = "https://cli.github.com/manual/gh_release_list"
+cwd_sensitive = true
+order = "permute"
+dashdash = "ends"
+opt = [
+  { long = "exclude-drafts" },
+  { long = "exclude-pre-releases" },
+  { short = "L", long = "limit", value = { takes = "inert" } },
+  { short = "O", long = "order", value = { takes = "inert" } },
   { long = "json", value = { takes = "inert" } },
   { short = "q", long = "jq", value = { takes = "inert" } },
   { short = "t", long = "template", value = { takes = "inert" } },

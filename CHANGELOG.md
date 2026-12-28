@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `gh release list` has a row, so it is Allow with `-L`, `-O`, `--json`,
+  `-t/--template`, `--exclude-drafts` and `--exclude-pre-releases`; `-R` and
+  `--jq` are Block as on the other `gh` rows. The row needs its parent, so
+  bare `gh release` is Allow too. Every other `gh release` subcommand, and the
+  `ls` alias, stays Ask.
+
 ## 0.16.0 - 2026-12-17
 
 ### Changed
