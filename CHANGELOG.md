@@ -6,7 +6,9 @@
 
 - The bare `git` row lists `--version`, so `git --version` is Allow, and so
   are `git --version --version` and `git --version --`. `-v`, `git version`,
-  `--build-options` and a subcommand after `--version` stay Ask.
+  `--build-options` and a subcommand after `--version` stay Ask. A user
+  `runs_code` row keyed `["git", "--version"]` loaded on 0.16.0 and now fails
+  to load, so the hook denies every Bash call until the row is removed.
 
 ## 0.16.0 - 2026-12-17
 
