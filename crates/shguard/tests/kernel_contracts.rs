@@ -9,6 +9,7 @@ mod common;
 
 use common::{embedded, tildes_only_lead_words, words};
 use proptest::prelude::*;
+use proptest::test_runner::FileFailurePersistence;
 use shguard::catalog::{Loaded, Origin, Source, load};
 use shguard_kernel::ast::{AndOr, Opaque, Part, Pipeline, Script, Simple, Word};
 use shguard_kernel::catalog::{LongName, OptName, ShortName};
@@ -65,6 +66,9 @@ fn a_path_operand_with_a_non_ascii_byte_is_not_allowed() {
 }
 
 fn rm_only() -> Loaded {
+    // Not one option carrying both `r` and `recursive`: either spelling would
+    // then match both halves of an `OptName::Both`, and
+    // `a_rule_option_with_both_spellings_hits_either_one` would detect nothing.
     let text = "[[row]]\nkey = [\"rm\"]\nsource = \"https://example.com\"\norder = \"permute\"\ndashdash = \"ends\"\nrest = \"path\"\n[[row.opt]]\nshort = \"r\"\n[[row.opt]]\nlong = \"recursive\"\n[[row.opt]]\nshort = \"f\"\n";
     match load(&[Source {
         origin: Origin::User,
@@ -114,8 +118,10 @@ fn a_tilde_behind_literal_bytes_does_not_make_a_home_path() {
 fn a_tilde_behind_empty_literals_is_still_the_home_directory() {
     let tilde = Part::Opaque(Opaque::Tilde);
     let rules = block_rm(vec![tilde.clone()]);
-    let home = Word::with_first(Part::Lit(Vec::new()), vec![tilde]);
+    let home = Word::with_first(Part::Lit(Vec::new()), vec![tilde.clone()]);
+    let behind = Word::with_first(Part::Lit(b"a".to_vec()), vec![tilde]);
     assert_eq!(rm_operand(&rules, home), Decision::Block);
+    assert_ne!(rm_operand(&rules, behind), Decision::Block);
     assert_eq!(rm_operand(&rules, word(b"x")), Decision::Allow);
 }
 
@@ -169,15 +175,18 @@ fn the_parser_puts_a_tilde_only_at_the_start_of_a_word() {
         "echo ~",
         "echo ~/a",
         "echo ~/~",
-        "echo a~",
         "echo a/~",
-        "echo \"~\"",
-        "echo \\~",
         "echo \"$V\"~",
         "echo \"$V\"/~",
         "a; b && c~ | ~ d/~",
     ] {
         assert!(tildes_only_lead_words(&parsed(cmd)), "`{cmd}`");
+    }
+    for cmd in ["echo \"~\"", "echo \\~", "echo a~"] {
+        assert!(
+            words(&parsed(cmd)).all(|w| !w.parts().contains(&Part::Opaque(Opaque::Tilde))),
+            "`{cmd}` has no tilde"
+        );
     }
 }
 
@@ -202,12 +211,21 @@ const FRAGMENTS: &[&str] = &[
 ];
 
 proptest! {
+    #![proptest_config(ProptestConfig {
+        failure_persistence: Some(Box::new(FileFailurePersistence::WithSource(
+            "proptest-regressions"
+        ))),
+        ..ProptestConfig::default()
+    })]
+
     #[test]
     fn a_tilde_in_any_accepted_line_starts_its_word(
         fragments in prop::collection::vec(prop::sample::select(FRAGMENTS), 0..12)
     ) {
         let line = format!("echo {}", fragments.concat());
-        if let Ok(script) = shguard_syntax::parse(line.as_bytes()) {
+        let parsed = shguard_syntax::parse(line.as_bytes());
+        prop_assume!(parsed.is_ok());
+        if let Ok(script) = parsed {
             prop_assert!(tildes_only_lead_words(&script), "`{}`", line);
         }
     }
