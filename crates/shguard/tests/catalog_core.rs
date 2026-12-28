@@ -819,6 +819,33 @@ fn a_search_pattern_naming_a_credential_is_a_path_unless_given_with_e() {
 }
 
 #[test]
+fn a_non_ascii_search_pattern_is_asked_unless_given_with_e() {
+    assert_all(
+        &[
+            "grep -n \u{65E5}\u{672C} README.md",
+            "rg -n \u{65E5}\u{672C} README.md",
+        ],
+        Decision::Ask,
+    );
+    assert_all(
+        &[
+            "grep -n -e \u{65E5}\u{672C} README.md",
+            "rg -n -e \u{65E5}\u{672C} README.md",
+        ],
+        Decision::Allow,
+    );
+}
+
+#[test]
+fn a_grep_option_after_an_operand_is_asked() {
+    assert_all(&["grep -n x -B3 README.md"], Decision::Ask);
+    assert_all(
+        &["grep -n -B3 -e x README.md", "grep -n -B3 x README.md"],
+        Decision::Allow,
+    );
+}
+
+#[test]
 fn more_credential_files_are_asked() {
     assert_not_allow(&[
         "cat -- ~/.claude/.credentials.json",
