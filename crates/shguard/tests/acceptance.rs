@@ -172,6 +172,20 @@ fn the_sandbox_mode_changes_no_block_and_drops_no_allow_in_any_corpus() {
     }
 }
 
+#[test]
+fn a_tilde_starts_its_word_in_every_parsed_corpus_command() {
+    let mut parsed = 0_usize;
+    for corpus in CORPORA {
+        for cmd in commands(corpus) {
+            if let Ok(script) = shguard_syntax::parse(cmd.as_bytes()) {
+                assert!(common::tildes_only_lead_words(&script), "`{cmd}`");
+                parsed += 1;
+            }
+        }
+    }
+    assert!(parsed > 0);
+}
+
 fn rank(d: Decision) -> u8 {
     match d {
         Decision::Allow => 0,
